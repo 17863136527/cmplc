@@ -1,0 +1,464 @@
+/* Overlay Dialog / Modals - Highly Polished */
+.modal-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-color: rgba(0, 0, 0, 0.4);
+  backdrop-filter: blur(5px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+  animation: fadeIn 0.2s ease-out;
+}
+
+.modal-content {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  width: 100%;
+  max-width: 600px;
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-overlay);
+  overflow: hidden;
+  animation: slideUp 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.modal-header {
+  padding: 18px 24px;
+  border-bottom: 1px solid var(--border-color);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background-color: var(--bg-surface-elevated);
+}
+
+.modal-header h2 {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.close-btn {
+  background: transparent;
+  border: none;
+  color: var(--text-secondary);
+  font-size: 22px;
+  cursor: pointer;
+  transition: var(--transition-fast);
+  line-height: 1;
+}
+
+.close-btn:hover {
+  color: var(--text-primary);
+}
+
+.modal-body {
+  padding: 24px;
+  max-height: 70vh;
+  overflow-y: auto;
+}
+
+.modal-footer {
+  padding: 16px 24px;
+  border-top: 1px solid var(--border-color);
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  background-color: var(--bg-surface-elevated);
+}
+
+/* Forms layout */
+.form-group {
+  margin-bottom: 18px;
+}
+
+.form-group label {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  margin-bottom: 8px;
+}
+
+.form-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+/* File Upload Component - Clean */
+.file-upload-box {
+  border: 1.5px dashed var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 24px;
+  text-align: center;
+  cursor: pointer;
+  transition: var(--transition-fast);
+  background-color: var(--bg-surface-elevated);
+}
+
+.file-upload-box:hover {
+  border-color: var(--primary);
+  background-color: var(--bg-surface);
+}
+
+.file-upload-box.has-file {
+  border-style: solid;
+  border-color: var(--color-success-border);
+  background-color: var(--color-success-bg);
+}
+
+.upload-icon {
+  font-size: 22px;
+  margin-bottom: 8px;
+  color: var(--text-secondary);
+}
+
+.file-upload-box.has-file .upload-icon {
+  color: var(--color-success);
+}
+
+.upload-text {
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+.file-upload-box.has-file .upload-text {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.file-clear {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  margin-top: 8px;
+  color: var(--color-danger);
+  font-size: 12px;
+  cursor: pointer;
+  display: inline-block;
+  font-weight: 600;
+}
+
+.file-clear:hover {
+  text-decoration: underline;
+}
+
+.relation-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 180px;
+  overflow-y: auto;
+  padding: 10px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  background-color: var(--bg-surface-elevated);
+}
+
+.relation-option {
+  display: grid !important;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  margin: 0 !important;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  color: var(--text-primary) !important;
+  background-color: var(--bg-surface);
+  cursor: pointer;
+}
+
+.relation-option > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.relation-option-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.relation-option-main span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.relation-option-main em {
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.relation-option small {
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.relation-empty {
+  color: var(--text-muted);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.relation-detail-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.relation-detail-list:last-child {
+  margin-bottom: 0;
+}
+
+.relation-detail-title {
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.relation-chip {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+  background-color: var(--bg-surface-elevated);
+  color: var(--text-primary);
+  cursor: pointer;
+  font-family: var(--font-sans);
+  text-align: left;
+}
+
+.relation-chip:hover {
+  border-color: var(--primary);
+}
+
+.relation-chip span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.relation-chip small {
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.annual-review-modal {
+  max-width: 580px;
+}
+
+.modal-subtitle {
+  margin: 4px 0 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.annual-review-section {
+  padding-top: 16px;
+  border-top: 1px solid var(--border-color);
+}
+
+.annual-review-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 9px;
+}
+
+.annual-review-heading label {
+  margin: 0;
+}
+
+.annual-review-summary,
+.annual-review-caption {
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.annual-review-summary.is-muted {
+  color: var(--text-muted);
+}
+
+.annual-review-policy-control {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3px;
+  width: 100%;
+  padding: 3px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface-elevated);
+}
+
+.annual-review-policy-option {
+  min-width: 0;
+  min-height: 38px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: calc(var(--radius-md) - 3px);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--transition-fast), color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.annual-review-policy-option:hover:not(.is-active) {
+  background: var(--primary-glow);
+  color: var(--text-primary);
+}
+
+.annual-review-policy-option.is-active {
+  background: var(--primary);
+  color: var(--primary-text);
+  box-shadow: var(--shadow-soft);
+}
+
+.annual-review-policy-option:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.annual-review-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 14px;
+  align-items: start;
+}
+
+.annual-review-fields > .form-group,
+.annual-review-type-fields > .form-group {
+  min-width: 0;
+  margin-bottom: 0;
+}
+
+.annual-review-type-section {
+  margin-top: 4px;
+}
+
+.annual-review-type-heading > div {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.annual-review-type-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.annual-review-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.annual-review-switch input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  opacity: 0;
+}
+
+.annual-review-switch-track {
+  position: relative;
+  width: 30px;
+  height: 18px;
+  border: 1px solid var(--border-color);
+  border-radius: 999px;
+  background: var(--bg-surface-elevated);
+  transition: background-color var(--transition-fast), border-color var(--transition-fast);
+}
+
+.annual-review-switch-track::after {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--text-muted);
+  content: "";
+  transition: transform var(--transition-fast), background-color var(--transition-fast);
+}
+
+.annual-review-switch input:checked + .annual-review-switch-track {
+  border-color: var(--primary);
+  background: var(--primary);
+}
+
+.annual-review-switch input:checked + .annual-review-switch-track::after {
+  background: var(--primary-text);
+  transform: translateX(12px);
+}
+
+.annual-review-switch input:focus-visible + .annual-review-switch-track {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.checkbox-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.form-hint {
+  display: block;
+  margin-top: 7px;
+  color: var(--text-secondary);
+  line-height: 1.45;
+}
+
+.relation-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.relation-filters input { flex: 2 1 180px; min-width: 0; }
+.relation-filters select { flex: 1 1 140px; min-width: 0; }
+.relation-summary summary { cursor: pointer; font-weight: 600; padding: 8px 0; }
+.relation-summary .relation-detail-list { margin-top: 8px; }
+.relation-summary .relation-chip { width: 100%; text-align: left; }
+.attachment-save { margin: 8px 0 0 12px; }
+

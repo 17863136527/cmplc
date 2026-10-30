@@ -1,0 +1,415 @@
+from datetime import datetime
+
+from sqlalchemy import delete, func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
+
+from models.entities import AnnualReviewRecord, Certificate, CertificateLink, CertificateType, Regulation, TirePairing
+from services.numbers import normalize_certificate_number, similarity_key
+from services.storage import storage
+
+WHOLE_CATEGORIES = {"整机证书", "整车证书", "整车认证"}
+EMARK_TYPE = "欧盟emark认证"
+ROPS_TYPE = "ROPS OECD认证"
+
+
+def stamp(value: datetime | None) -> str | None:
+    if value is None:
+        return None
+    return value.strftime("%Y-%m-%d %H:%M:%S")
+
+
+def type_dict(item: CertificateType) -> dict:
+    return {
+        "id": item.id,
+        "name": item.name,
+        "default_validity_months": item.default_validity_months,
+        "reminder_days": item.reminder_days,
+        "annual_review_enabled": bool(item.annual_review_enabled),
+        "annual_review_interval_months": item.annual_review_interval_months,
+        "annual_review_reminder_days": item.annual_review_reminder_days,
+    }
+
+
+def certificate_dict(item: Certificate) -> dict:
+    return {
+        "id": item.id,
+        "name": item.name,
+        "number": item.number,
+        "type_id": item.type_id,
+        "type_name": item.certificate_type.name if item.certificate_type else None,
+        "category": item.category,
+        "issue_date": item.issue_date,
+        "expiry_date": item.expiry_date,
+        "annual_review_policy": item.annual_review_policy or "inherit",
+        "annual_review_anchor_date": item.annual_review_anchor_date,
+        "annual_review_interval_months": item.annual_review_interval_months,
+        "annual_review_reminder_days": item.annual_review_reminder_days,
+        "file_path": item.file_path,
+        "file_name": item.file_name,
+        "notes": item.notes,
+        "platform": item.platform,
+        "manufacturer": item.manufacturer,
+        "component_type": item.component_type,
+        "component_detail": item.component_detail,
+        "model_type": item.model_type,
+        "model_variant": item.model_variant,
+        "rops_kind": item.rops_kind,
+        "tire_code": item.tire_code,
+        "tire_ply_rating": item.tire_ply_rating,
+        "sort_order": item.sort_order,
+        "created_at": stamp(item.created_at),
+    }
+
+
+def regulation_dict(item: Regulation) -> dict:
+    return {
+        "id": item.id,
+        "title": item.title,
+        "region": item.region,
+        "category": item.category,
+        "file_path": item.file_path,
+        "file_name": item.file_name,
+        "description": item.description,
+        "sort_order": item.sort_order,
+        "created_at": stamp(item.created_at),
+    }
+
+
+def review_dict(item: AnnualReviewRecord) -> dict:
+    return {
+        "id": item.id,
+        "certificate_id": item.certificate_id,
+        "scheduled_due_date": item.scheduled_due_date,
+        "completed_date": item.completed_date,
+        "notes": item.notes,
+        "created_at": stamp(item.created_at),
+    }
+
+
+def has_text(value: str | None) -> bool:
+    return bool(value and value.strip())
+
+
+class RecordError(Exception):
+    pass
+
+
+def validate_certificate(payload: dict, type_name: str, creating: bool) -> None:
+    if not has_text(payload.get("name")) or not has_text(payload.get("number")):
+        raise RecordError("证书名称和编号均为必填项。")
+    if not creating:
+        return
+    category = payload.get("category") or ""
+    if type_name == ROPS_TYPE and not has_text(payload.get("rops_kind")):
+        raise RecordError("新建ROPS OECD认证证书时，ROPS种类为必填项。")
+    if type_name == EMARK_TYPE and category in WHOLE_CATEGORIES:
+        if not has_text(payload.get("model_type")) or not has_text(payload.get("model_variant")):
+            raise RecordError("录入欧盟emark整机证书时，型式(type)和变型(variant)为必填项。")
+    if type_name == EMARK_TYPE and category == "零部件证书" and payload.get("component_type") == "轮胎":
+        if not has_text(payload.get("tire_code")) or not has_text(payload.get("tire_ply_rating")):
+            raise RecordError("新建欧盟emark轮胎证书时，轮胎代号和层级为必填项。")
+    if (
+        type_name == EMARK_TYPE
+        and category == "零部件证书"
+        and payload.get("component_type") in {"翻车保护结构(ROPS)", "玻璃"}
+        and not has_text(payload.get("component_detail"))
+    ):
+        raise RecordError("新建欧盟emark ROPS或玻璃证书时，细分类型为必填项。")
+
+
+def apply_certificate(item: Certificate, payload: dict) -> None:
+    item.name = payload["name"].strip()
+    item.number = payload["number"].strip()
+    item.normalized_number = normalize_certificate_number(item.number)
+    if not item.normalized_number:
+        raise RecordError("证书编号无效。")
+    item.type_id = payload["type_id"]
+    item.category = payload["category"]
+    item.issue_date = payload.get("issue_date")
+    item.expiry_date = payload.get("expiry_date")
+    item.annual_review_policy = payload.get("annual_review_policy") or "inherit"
+    item.annual_review_anchor_date = payload.get("annual_review_anchor_date")
+    item.annual_review_interval_months = payload.get("annual_review_interval_months")
+    item.annual_review_reminder_days = payload.get("annual_review_reminder_days")
+    item.file_path = payload.get("file_path")
+    item.file_name = payload.get("file_name")
+    item.notes = payload.get("notes")
+    item.platform = payload.get("platform")
+    item.manufacturer = payload.get("manufacturer")
+    item.component_type = payload.get("component_type")
+    item.component_detail = payload.get("component_detail")
+    item.model_type = payload.get("model_type")
+    item.model_variant = payload.get("model_variant")
+    item.rops_kind = payload.get("rops_kind")
+    item.tire_code = payload.get("tire_code")
+    item.tire_ply_rating = payload.get("tire_ply_rating")
+    if payload.get("sort_order") is not None:
+        item.sort_order = payload["sort_order"]
+
+
+async def file_still_used(session: AsyncSession, key: str | None, *, skip_certificate_id: int | None = None, skip_regulation_id: int | None = None) -> bool:
+    if not key:
+        return False
+    cert_query = select(func.count()).select_from(Certificate).where(Certificate.file_path == key)
+    if skip_certificate_id is not None:
+        cert_query = cert_query.where(Certificate.id != skip_certificate_id)
+    reg_query = select(func.count()).select_from(Regulation).where(Regulation.file_path == key)
+    if skip_regulation_id is not None:
+        reg_query = reg_query.where(Regulation.id != skip_regulation_id)
+    cert_count = await session.scalar(cert_query)
+    reg_count = await session.scalar(reg_query)
+    return bool(cert_count or reg_count)
+
+
+async def release_file(session: AsyncSession, key: str | None, **skip) -> None:
+    if key and not await file_still_used(session, key, **skip):
+        storage.delete(key)
+
+
+async def list_types(session: AsyncSession) -> list[CertificateType]:
+    result = await session.scalars(select(CertificateType).order_by(CertificateType.id))
+    return list(result)
+
+
+async def get_type(session: AsyncSession, type_id: int) -> CertificateType:
+    item = await session.get(CertificateType, type_id)
+    if item is None:
+        raise RecordError("证书类型不存在，请重新选择证书类型。")
+    return item
+
+
+async def list_certificates(session: AsyncSession) -> list[Certificate]:
+    result = await session.scalars(
+        select(Certificate).options(selectinload(Certificate.certificate_type)).order_by(Certificate.sort_order, Certificate.id)
+    )
+    return list(result)
+
+
+async def get_certificate(session: AsyncSession, certificate_id: int) -> Certificate:
+    item = await session.scalar(
+        select(Certificate).options(selectinload(Certificate.certificate_type)).where(Certificate.id == certificate_id)
+    )
+    if item is None:
+        raise RecordError("证书不存在。")
+    return item
+
+
+async def list_regulations(session: AsyncSession) -> list[Regulation]:
+    result = await session.scalars(select(Regulation).order_by(Regulation.sort_order, Regulation.id))
+    return list(result)
+
+
+async def list_links(session: AsyncSession) -> list[CertificateLink]:
+    result = await session.scalars(select(CertificateLink))
+    return list(result)
+
+
+async def list_pairings(session: AsyncSession) -> list[TirePairing]:
+    result = await session.scalars(select(TirePairing))
+    return list(result)
+
+
+async def list_reviews(session: AsyncSession) -> list[AnnualReviewRecord]:
+    result = await session.scalars(select(AnnualReviewRecord).order_by(AnnualReviewRecord.id))
+    return list(result)
+
+
+async def number_check(session: AsyncSession, number: str, exclude_id: int | None) -> dict:
+    normalized = normalize_certificate_number(number)
+    similar = similarity_key(number)
+    certificates = await list_certificates(session)
+    exact = []
+    similar_candidates = []
+    for item in certificates:
+        if exclude_id is not None and item.id == exclude_id:
+            continue
+        candidate = {
+            "id": item.id,
+            "name": item.name,
+            "number": item.number,
+            "certificate_type": item.certificate_type.name if item.certificate_type else "",
+        }
+        if item.normalized_number == normalized and normalized:
+            exact.append(candidate)
+        elif similar and similarity_key(item.number) == similar and item.normalized_number != normalized:
+            similar_candidates.append(candidate)
+    return {"exact_matches": exact, "similar_candidates": similar_candidates}
+
+
+async def number_conflicts(session: AsyncSession) -> list[dict]:
+    certificates = await list_certificates(session)
+    groups: dict[str, list] = {}
+    for item in certificates:
+        if not item.normalized_number:
+            continue
+        groups.setdefault(item.normalized_number, []).append(
+            {
+                "id": item.id,
+                "name": item.name,
+                "number": item.number,
+                "certificate_type": item.certificate_type.name if item.certificate_type else "",
+            }
+        )
+    return [
+        {"normalized_number": key, "certificates": value}
+        for key, value in groups.items()
+        if len(value) > 1
+    ]
+
+
+async def save_type(session: AsyncSession, payload: dict, item: CertificateType | None = None) -> CertificateType:
+    name = (payload.get("name") or "").strip()
+    if not name:
+        raise RecordError("请填写证书类型名称")
+    existing = await session.scalar(select(CertificateType).where(CertificateType.name == name))
+    if existing is not None and (item is None or existing.id != item.id):
+        raise RecordError("证书类型名称已存在。")
+    target = item or CertificateType()
+    target.name = name
+    target.default_validity_months = payload.get("default_validity_months")
+    target.reminder_days = payload.get("reminder_days") if payload.get("reminder_days") is not None else 90
+    target.annual_review_enabled = bool(payload.get("annual_review_enabled"))
+    target.annual_review_interval_months = payload.get("annual_review_interval_months") or 12
+    target.annual_review_reminder_days = payload.get("annual_review_reminder_days") if payload.get("annual_review_reminder_days") is not None else 90
+    session.add(target)
+    await session.flush()
+    return target
+
+
+async def delete_type(session: AsyncSession, type_id: int) -> None:
+    used = await session.scalar(select(func.count()).select_from(Certificate).where(Certificate.type_id == type_id))
+    if used:
+        raise RecordError("仍有证书使用该类型，不能删除。")
+    item = await get_type(session, type_id)
+    await session.delete(item)
+
+
+async def save_certificate(session: AsyncSession, payload: dict, item: Certificate | None = None) -> Certificate:
+    certificate_type = await get_type(session, int(payload["type_id"]))
+    validate_certificate(payload, certificate_type.name, item is None)
+    previous_file = item.file_path if item else None
+    target = item or Certificate()
+    apply_certificate(target, payload)
+    duplicate = await session.scalar(select(Certificate).where(Certificate.normalized_number == target.normalized_number))
+    if duplicate is not None and (item is None or duplicate.id != item.id):
+        raise RecordError(f"证书编号已存在：{duplicate.number}")
+    session.add(target)
+    await session.flush()
+    if previous_file and previous_file != target.file_path:
+        await release_file(session, previous_file, skip_certificate_id=target.id)
+    return target
+
+
+async def delete_certificate(session: AsyncSession, certificate_id: int) -> None:
+    item = await get_certificate(session, certificate_id)
+    file_path = item.file_path
+    await session.delete(item)
+    await session.flush()
+    await release_file(session, file_path)
+
+
+async def save_regulation(session: AsyncSession, payload: dict, item: Regulation | None = None) -> Regulation:
+    title = (payload.get("title") or "").strip()
+    if not title:
+        raise RecordError("请填写法规标题")
+    previous_file = item.file_path if item else None
+    target = item or Regulation()
+    target.title = title
+    target.region = payload["region"]
+    target.category = payload["category"]
+    target.file_path = payload.get("file_path")
+    target.file_name = payload.get("file_name")
+    target.description = payload.get("description")
+    if payload.get("sort_order") is not None:
+        target.sort_order = payload["sort_order"]
+    session.add(target)
+    await session.flush()
+    if previous_file and previous_file != target.file_path:
+        await release_file(session, previous_file, skip_regulation_id=target.id)
+    return target
+
+
+async def delete_regulation(session: AsyncSession, regulation_id: int) -> None:
+    item = await session.get(Regulation, regulation_id)
+    if item is None:
+        raise RecordError("法规不存在。")
+    file_path = item.file_path
+    await session.delete(item)
+    await session.flush()
+    await release_file(session, file_path)
+
+
+async def replace_child_links(session: AsyncSession, whole_id: int, component_ids: list[int]) -> None:
+    await get_certificate(session, whole_id)
+    await session.execute(delete(CertificateLink).where(CertificateLink.whole_certificate_id == whole_id))
+    for component_id in dict.fromkeys(component_ids):
+        if component_id == whole_id:
+            raise RecordError("证书不能关联自己。")
+        await get_certificate(session, component_id)
+        session.add(CertificateLink(whole_certificate_id=whole_id, component_certificate_id=component_id))
+    await session.flush()
+
+
+async def replace_parent_links(session: AsyncSession, component_id: int, whole_ids: list[int]) -> None:
+    await get_certificate(session, component_id)
+    await session.execute(delete(CertificateLink).where(CertificateLink.component_certificate_id == component_id))
+    for whole_id in dict.fromkeys(whole_ids):
+        if whole_id == component_id:
+            raise RecordError("证书不能关联自己。")
+        await get_certificate(session, whole_id)
+        session.add(CertificateLink(whole_certificate_id=whole_id, component_certificate_id=component_id))
+    await session.flush()
+
+
+async def set_tire_pairing(session: AsyncSession, tire_id: int, paired_id: int | None) -> None:
+    await get_certificate(session, tire_id)
+    if paired_id is not None:
+        if paired_id == tire_id:
+            raise RecordError("轮胎不能与自己配对。")
+        await get_certificate(session, paired_id)
+    await session.execute(
+        delete(TirePairing).where(
+            (TirePairing.tire_certificate_id.in_([tire_id, paired_id] if paired_id else [tire_id]))
+            | (TirePairing.paired_tire_certificate_id.in_([tire_id, paired_id] if paired_id else [tire_id]))
+        )
+    )
+    if paired_id is not None:
+        session.add(TirePairing(tire_certificate_id=tire_id, paired_tire_certificate_id=paired_id))
+    await session.flush()
+
+
+async def save_review(session: AsyncSession, payload: dict, item: AnnualReviewRecord | None = None) -> AnnualReviewRecord:
+    await get_certificate(session, int(payload["certificate_id"]))
+    target = item or AnnualReviewRecord()
+    target.certificate_id = int(payload["certificate_id"])
+    target.scheduled_due_date = payload["scheduled_due_date"]
+    target.completed_date = payload["completed_date"]
+    target.notes = payload.get("notes")
+    duplicate = await session.scalar(
+        select(AnnualReviewRecord).where(
+            AnnualReviewRecord.certificate_id == target.certificate_id,
+            AnnualReviewRecord.scheduled_due_date == target.scheduled_due_date,
+        )
+    )
+    if duplicate is not None and (item is None or duplicate.id != item.id):
+        raise RecordError("该应审日期已有年审记录。")
+    session.add(target)
+    await session.flush()
+    return target
+
+
+async def delete_review(session: AsyncSession, review_id: int) -> None:
+    item = await session.get(AnnualReviewRecord, review_id)
+    if item is None:
+        raise RecordError("年审记录不存在。")
+    await session.delete(item)
+
+
+async def update_order(session: AsyncSession, model, ids: list[int]) -> None:
+    for index, item_id in enumerate(ids):
+        item = await session.get(model, item_id)
+        if item is None:
+            continue
+        item.sort_order = index
+    await session.flush()

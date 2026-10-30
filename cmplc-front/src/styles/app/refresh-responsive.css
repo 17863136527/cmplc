@@ -1,0 +1,91 @@
+@media (min-width: 1600px) {
+  .content-body {
+    padding: 28px;
+  }
+
+  .glass-panel,
+  .settings-section {
+    padding: 24px;
+  }
+}
+
+@media (max-width: 1200px) {
+  .metrics-rail {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .metrics-rail .stat-card:nth-child(even) {
+    border-right: 0;
+  }
+
+  .metrics-rail .stat-card:not(:last-child) {
+    border-bottom: 1px solid var(--border-color);
+  }
+
+  .filter-actions {
+    flex-basis: 100%;
+  }
+}
+
+@media (max-width: 1024px) {
+  .sidebar {
+    width: 210px;
+  }
+
+  .content-body {
+    padding: 16px;
+  }
+
+  .top-bar {
+    padding: 0 16px;
+  }
+}
+
+@media (max-width: 768px) {
+  .sidebar {
+    width: 100%;
+    padding: 12px 16px;
+  }
+
+  .nav-item {
+    width: auto;
+  }
+
+  .metrics-rail,
+  .backup-actions-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .metrics-rail .stat-card {
+    border-right: 0;
+    border-bottom: 1px solid var(--border-color);
+  }
+
+  .metrics-rail .stat-card:last-child {
+    border-bottom: 0;
+  }
+
+  .pagination-bar,
+  .selection-toolbar {
+    align-items: stretch;
+    flex-direction: column;
+  }
+}
+
+@media (max-width: 600px) {
+  .annual-review-heading {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .annual-review-type-heading {
+    align-items: center;
+    flex-direction: row;
+  }
+
+  .annual-review-fields,
+  .annual-review-type-fields {
+    grid-template-columns: 1fr;
+  }
+}

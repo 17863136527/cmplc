@@ -1,0 +1,10 @@
+@import "./styles/global.css";
+@import "./styles/app/shell.css";
+@import "./styles/app/dashboard.css";
+@import "./styles/app/lists-and-inputs.css";
+@import "./styles/app/dialogs-and-forms.css";
+@import "./styles/app/settings-and-legacy-responsive.css";
+@import "./styles/app/refresh-shell-and-filters.css";
+@import "./styles/app/refresh-tables-and-details.css";
+@import "./styles/app/refresh-dialogs-and-settings.css";
+@import "./styles/app/refresh-responsive.css";

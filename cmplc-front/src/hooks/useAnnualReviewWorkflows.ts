@@ -1,0 +1,98 @@
+import { useState, type FormEvent } from "react";
+import { api } from "../api";
+import type { AnnualReviewStatus } from "../domain/annualReview";
+import type { AnnualReviewRecord, Certificate } from "../types";
+import type { ConfirmDialogState } from "../components/ConfirmDialog";
+import type { ToastKind } from "../components/ToastViewport";
+
+export type AnnualReviewDraft = {
+  scheduled_due_date: string;
+  completed_date: string;
+  notes: string;
+};
+
+type Options = {
+  fetchData: () => Promise<void>;
+  notify: (kind: ToastKind, title: string, detail?: string) => void;
+  setConfirmDialog: (state: ConfirmDialogState | null) => void;
+  setConfirmBusy: (busy: boolean) => void;
+};
+
+const localToday = () => {
+  const now = new Date();
+  const offset = now.getTimezoneOffset() * 60000;
+  return new Date(now.getTime() - offset).toISOString().slice(0, 10);
+};
+
+export function useAnnualReviewWorkflows({ fetchData, notify, setConfirmDialog, setConfirmBusy }: Options) {
+  const [certificate, setCertificate] = useState<Certificate | null>(null);
+  const [editingRecord, setEditingRecord] = useState<AnnualReviewRecord | null>(null);
+  const [draft, setDraft] = useState<AnnualReviewDraft>({ scheduled_due_date: "", completed_date: "", notes: "" });
+
+  const close = () => {
+    setCertificate(null);
+    setEditingRecord(null);
+  };
+
+  const openNew = (target: Certificate, status: AnnualReviewStatus) => {
+    setCertificate(target);
+    setEditingRecord(null);
+    setDraft({ scheduled_due_date: status.nextDueDate || "", completed_date: localToday(), notes: "" });
+  };
+
+  const openEdit = (target: Certificate, record: AnnualReviewRecord) => {
+    setCertificate(target);
+    setEditingRecord(record);
+    setDraft({
+      scheduled_due_date: record.scheduled_due_date,
+      completed_date: record.completed_date,
+      notes: record.notes || "",
+    });
+  };
+
+  const save = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!certificate?.id) return;
+    try {
+      const record: AnnualReviewRecord = {
+        id: editingRecord?.id,
+        certificate_id: certificate.id,
+        scheduled_due_date: draft.scheduled_due_date,
+        completed_date: draft.completed_date,
+        notes: draft.notes.trim() || null,
+      };
+      if (editingRecord) await api.updateAnnualReviewRecord(record);
+      else await api.addAnnualReviewRecord(record);
+      await fetchData();
+      notify("success", editingRecord ? "年审记录已更新" : "年审完成已登记");
+      close();
+    } catch (error) {
+      notify("error", "年审记录保存失败", String(error));
+    }
+  };
+
+  const requestDelete = (target: Certificate, record: AnnualReviewRecord) => {
+    if (!record.id) return;
+    setConfirmDialog({
+      title: "删除年审记录",
+      description: `将删除 ${target.name} 在 ${record.scheduled_due_date} 的年审记录。删除后下次年审日期会重新计算。`,
+      confirmLabel: "删除记录",
+      tone: "danger",
+      onConfirm: async () => {
+        setConfirmBusy(true);
+        try {
+          await api.deleteAnnualReviewRecord(record.id as number);
+          await fetchData();
+          notify("success", "年审记录已删除");
+          setConfirmDialog(null);
+        } catch (error) {
+          notify("error", "年审记录删除失败", String(error));
+        } finally {
+          setConfirmBusy(false);
+        }
+      },
+    });
+  };
+
+  return { certificate, editingRecord, draft, setDraft, openNew, openEdit, close, save, requestDelete };
+}

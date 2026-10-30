@@ -1,0 +1,104 @@
+.dev-login-page {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  padding: 24px;
+  background:
+    radial-gradient(circle at top right, rgba(15, 118, 110, 0.12), transparent 42%),
+    var(--bg-base);
+}
+
+.dev-login-card {
+  width: 100%;
+  max-width: 420px;
+  padding: 32px 28px 28px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-overlay);
+}
+
+.dev-login-brand {
+  margin-bottom: 20px;
+}
+
+.dev-login-brand h1 {
+  margin: 12px 0 8px;
+  color: var(--text-primary);
+  font-size: 24px;
+}
+
+.dev-login-brand p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.brand-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 10px;
+  background: var(--primary-glow);
+  color: var(--primary);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.dev-login-card .form-group {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.dev-login-card .form-control {
+  width: 100%;
+  margin-top: 8px;
+}
+
+.dev-login-error {
+  margin: 0 0 16px;
+  color: var(--color-danger);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.captcha-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 120px;
+  gap: 8px;
+}
+
+.captcha-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 120px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid var(--border-color);
+  background: var(--bg-surface-elevated);
+  color: var(--text-muted);
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.captcha-trigger img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.captcha-trigger:disabled {
+  cursor: wait;
+  opacity: 0.75;
+}
+
+.dev-login-submit {
+  width: 100%;
+  margin-top: 4px;
+}

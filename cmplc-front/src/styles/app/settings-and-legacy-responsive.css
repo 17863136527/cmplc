@@ -1,0 +1,208 @@
+/* Configuration Page styling */
+.settings-section {
+  margin-bottom: 12px;
+}
+
+.settings-section-title {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin-bottom: 16px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border-color);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.backup-actions-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+}
+
+.backup-card {
+  padding: 24px;
+  background-color: var(--bg-surface-elevated);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.backup-card h4 {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.backup-card p {
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  line-height: 1.5;
+  font-weight: 500;
+}
+
+.danger-zone-card {
+  border-color: var(--color-danger-border);
+  background: color-mix(in srgb, var(--color-danger-bg) 35%, var(--bg-surface-elevated));
+}
+
+/* Animations */
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes slideUp {
+  from { transform: scale(0.96) translateY(10px); opacity: 0; }
+  to { transform: scale(1) translateY(0); opacity: 1; }
+}
+
+/* Tab entrance animation */
+.tab-panel {
+  animation: tabEnter 0.35s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes tabEnter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Typography styles for detail overlays */
+.detail-text {
+  font-size: 13px;
+  color: var(--text-secondary);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  font-weight: 500;
+}
+
+/* Drag and Drop File Uploading classes */
+.file-upload-box.dragging {
+  border-color: var(--primary) !important;
+  background-color: var(--primary-glow) !important;
+  box-shadow: 0 0 0 3px var(--primary-glow) !important;
+}
+
+/* Table sorting drag-and-drop styles */
+.draggable-row {
+  user-select: none;
+}
+.draggable-row.dragging-item {
+  cursor: grabbing;
+  opacity: 0.4;
+  background-color: var(--bg-surface-elevated);
+}
+.draggable-row.drag-over-item {
+  border-top: 2px solid var(--primary);
+}
+
+/* Table column overflow protection to fix visual disasters */
+.custom-table {
+  width: max-content;
+  min-width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  text-align: left;
+  font-size: 13.5px;
+}
+
+/* Custom column helper sizes */
+.col-name {
+  max-width: 250px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.col-number {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+}
+.col-attachment {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.col-nowrap {
+  white-space: nowrap;
+}
+
+/* Responsive media queries to fix smaller screens visual issues */
+@media (max-width: 1200px) {
+  .grid-stats {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 1024px) {
+  .dashboard-grid {
+    grid-template-columns: 1fr;
+  }
+  
+  .content-body {
+    padding: 20px;
+  }
+  
+  .top-bar {
+    padding: 0 20px;
+  }
+}
+
+@media (max-width: 768px) {
+  .app-workspace {
+    flex-direction: column;
+    overflow: auto;
+  }
+  
+  .sidebar {
+    width: 100%;
+    border-right: none;
+    border-bottom: 1px solid var(--border-color);
+    padding: 16px 20px;
+  }
+  
+  .brand {
+    margin-bottom: 12px;
+    padding-bottom: 12px;
+  }
+  
+  .nav-links {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  
+  .nav-item {
+    padding: 8px 12px;
+    font-size: 12.5px;
+  }
+  
+  .nav-footer {
+    display: none;
+  }
+  
+  .top-bar {
+    height: auto;
+    padding: 16px 20px;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
+  
+  .grid-stats {
+    grid-template-columns: 1fr;
+  }
+}
+

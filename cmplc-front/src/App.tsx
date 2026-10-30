@@ -1,0 +1,571 @@
+import { useEffect, useState } from "react";
+import { CertificateDetailModal } from "./components/CertificateDetailModal";
+import { AnnualReviewModal } from "./components/AnnualReviewModal";
+import { CertificateFormModal } from "./components/CertificateFormModal";
+import { CertificateTypeModal } from "./components/CertificateTypeModal";
+import { CertificatesView } from "./components/CertificatesView";
+import { ConfirmDialog } from "./components/ConfirmDialog";
+import { DashboardView } from "./components/DashboardView";
+import { RegulationFormModal } from "./components/RegulationFormModal";
+import { RegulationDetailModal } from "./components/RegulationDetailModal";
+import { RegulationsView } from "./components/RegulationsView";
+import { SettingsView } from "./components/SettingsView";
+import { AppSidebar } from "./components/AppSidebar";
+import { AppHeader, PageToolbar } from "./components/AppHeader";
+import { ToastViewport } from "./components/ToastViewport";
+import {
+  CERTIFICATE_CATEGORIES,
+  PLATFORMS,
+  REGULATION_CATEGORIES,
+  ROPS_KIND_OPTIONS,
+  type AppTab,
+} from "./constants";
+import { Icons } from "./icons";
+import { useAppData } from "./hooks/useAppData";
+import { useColumnWidths } from "./hooks/useColumnWidths";
+import { useTheme } from "./hooks/useTheme";
+import { useWorkspaceViewModel } from "./hooks/useWorkspaceViewModel";
+import { useTableInteractions } from "./hooks/useTableInteractions";
+import { useAttachmentInput } from "./hooks/useAttachmentInput";
+import { useRecordWorkflows } from "./hooks/useRecordWorkflows";
+import { useDataTransfers } from "./hooks/useDataTransfers";
+import { useActionFeedback } from "./hooks/useActionFeedback";
+import { useAnnualReviewWorkflows } from "./hooks/useAnnualReviewWorkflows";
+import { DEFAULT_PAGE_SIZE } from "./utils/pagination";
+import "./App.css";
+
+export default function App() {
+  const [activeTab, setActiveTab] = useState<AppTab>("dashboard");
+  const {
+    certificates,
+    regulations,
+    certificateTypes,
+    certificateLinks,
+    tirePairings,
+    annualReviewRecords,
+    loading,
+    errorMsg,
+    setLoading,
+    fetchData,
+  } = useAppData();
+
+  const [searchQuery, setSearchQuery] = useState("");
+  const [selectedCategory, setSelectedCategory] = useState("");
+  const [selectedRegion, setSelectedRegion] = useState("");
+  const [selectedType, setSelectedType] = useState("");
+  const [selectedEmarkCategory, setSelectedEmarkCategory] = useState("");
+  const [selectedComponentType, setSelectedComponentType] = useState("");
+  const [selectedComponentDetail, setSelectedComponentDetail] = useState("");
+  const [selectedRopsKind, setSelectedRopsKind] = useState("");
+  const [selectedPlatform, setSelectedPlatform] = useState("");
+  const [annualReviewFocus, setAnnualReviewFocus] = useState(false);
+  const [selectedCertificateIds, setSelectedCertificateIds] = useState<number[]>([]);
+  const [selectedRegulationIds, setSelectedRegulationIds] = useState<number[]>([]);
+  const [isPackageExportMode, setIsPackageExportMode] = useState(false);
+  const [certificatePage, setCertificatePage] = useState(1);
+  const [regulationPage, setRegulationPage] = useState(1);
+  const { setColumnWidths, getColumnWidth } = useColumnWidths();
+  const {
+    toasts,
+    confirmDialog,
+    setConfirmDialog,
+    confirmBusy,
+    setConfirmBusy,
+    notify,
+    dismissToast,
+  } = useActionFeedback();
+
+  const {
+    showAddCert,
+    setShowAddCert,
+    showAddReg,
+    setShowAddReg,
+    showAddType,
+    setShowAddType,
+    editingCert,
+    editingReg,
+    editingType,
+    viewingReg,
+    setViewingReg,
+    viewingCert,
+    setViewingCert,
+    certForm,
+    setCertForm,
+    regForm,
+    setRegForm,
+    typeForm,
+    setTypeForm,
+    numberConflicts,
+    refreshCertificateNumberConflicts,
+    handleTypeChange,
+    handleSaveCertificate,
+    handleEditCertificate,
+    handleDeleteCertificate,
+    handleSaveRegulation,
+    handleEditRegulation,
+    handleDeleteRegulation,
+    handleSaveType,
+    handleEditType,
+    handleDeleteType,
+    openNewCertModal,
+    openNewRegModal,
+    openNewTypeModal,
+  } = useRecordWorkflows({
+    certificates,
+    regulations,
+    certificateTypes,
+    certificateLinks,
+    tirePairings,
+    setLoading,
+    fetchData,
+    notify,
+    setConfirmDialog,
+    setConfirmBusy,
+  });
+
+  const categoriesList = CERTIFICATE_CATEGORIES;
+  const regCategoriesList = REGULATION_CATEGORIES;
+  const platformsList = PLATFORMS;
+  const ropsKindOptions = ROPS_KIND_OPTIONS;
+
+  const { themeMode, handleThemeChange } = useTheme();
+
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || confirmDialog || loading) return;
+      if (viewingCert) setViewingCert(null);
+      else if (viewingReg) setViewingReg(null);
+      else if (showAddCert) setShowAddCert(false);
+      else if (showAddReg) setShowAddReg(false);
+      else if (showAddType) setShowAddType(false);
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [confirmDialog, loading, showAddCert, showAddReg, showAddType, viewingCert, viewingReg]);
+
+  const {
+    processedCertificates,
+    filteredCertificates,
+    filteredRegulations,
+    paginatedCertificates,
+    paginatedRegulations,
+    safeCertificatePage,
+    safeRegulationPage,
+    certificatePageCount,
+    regulationPageCount,
+    columnMinimums,
+    selectedTotal,
+    filteredCertificateIds,
+    visibleCertificateIds,
+    visibleRegulationIds,
+    allVisibleCertificatesSelected,
+    allVisibleRegulationsSelected,
+    subordinateCertificateOptions,
+    wholeCertificateOptions,
+    pairableTireOptions,
+    getStatus,
+    getPairedTireCertificate,
+    getLinkedComponentCertificates,
+    getParentWholeCertificates,
+    dashboardAlerts,
+    annualReviewAlerts,
+    stats,
+  } = useWorkspaceViewModel({
+    certificates,
+    regulations,
+    certificateTypes,
+    certificateLinks,
+    tirePairings,
+    annualReviewRecords,
+    editingCertificate: editingCert,
+    searchQuery,
+    selectedCategory,
+    selectedRegion,
+    selectedType,
+    selectedEmarkCategory,
+    selectedComponentType,
+    selectedComponentDetail,
+    selectedRopsKind,
+    selectedPlatform,
+    annualReviewFocus,
+    selectedCertificateIds,
+    selectedRegulationIds,
+    certificatePage,
+    regulationPage,
+    setCertificatePage,
+    setRegulationPage,
+  });
+
+  const {
+    isDraggingCert, isDraggingReg, handleOpenFile,
+    handleSelectFileForCert, handleSelectFileForReg,
+    handleDragOverCert, handleDragLeaveCert, handleDropCert,
+    handleDragOverReg, handleDragLeaveReg, handleDropReg,
+  } = useAttachmentInput({
+    showCertificateForm: showAddCert,
+    showRegulationForm: showAddReg,
+    setCertificateForm: setCertForm,
+    setRegulationForm: setRegForm,
+    notify,
+  });
+
+  const {
+    draggedCertIndex,
+    dragOverCertIndex,
+    draggedRegIndex,
+    dragOverRegIndex,
+    resetCertDragState,
+    resetRegDragState,
+    handleCertificateRowClick,
+    handleRegulationRowClick,
+    renderResizableHeader,
+    handleCertPointerDown,
+    handleCertPointerMove,
+    handleCertPointerUp,
+    handleRegPointerDown,
+    handleRegPointerMove,
+    handleRegPointerUp,
+  } = useTableInteractions({
+    processedCertificates,
+    paginatedCertificates,
+    regulations,
+    paginatedRegulations,
+    fetchData,
+    notify,
+    setViewingCertificate: setViewingCert,
+    setViewingRegulation: setViewingReg,
+    getColumnWidth,
+    setColumnWidths,
+  });
+
+  const {
+    toggleCertificateSelection, toggleRegulationSelection,
+    toggleVisibleCertificates, toggleVisibleRegulations,
+    clearPackageSelection, enterPackageExportMode, exitPackageExportMode,
+    handleExportSelectionPackage, handleSaveAttachment, handleExportCertificateBundle,
+    handleExportCertificateRelations, handleExportCertificateLedger,
+    handleImportPackage,
+  } = useDataTransfers({
+    selectedCertificateIds,
+    setSelectedCertificateIds,
+    selectedRegulationIds,
+    setSelectedRegulationIds,
+    visibleCertificateIds,
+    visibleRegulationIds,
+    allVisibleCertificatesSelected,
+    allVisibleRegulationsSelected,
+    filteredCertificateIds,
+    setPackageExportMode: setIsPackageExportMode,
+    setLoading,
+    fetchData,
+    refreshCertificateNumberConflicts,
+    notify,
+  });
+
+  const annualReviewWorkflow = useAnnualReviewWorkflows({
+    fetchData,
+    notify,
+    setConfirmDialog,
+    setConfirmBusy,
+  });
+
+  const changeTab = (tab: AppTab) => {
+    setActiveTab(tab);
+    setSearchQuery("");
+    if (tab === "certificates") setCertificatePage(1);
+    if (tab === "regulations") setRegulationPage(1);
+  };
+
+  return (
+    <div className="app-container">
+      <AppHeader />
+      <div className="app-workspace">
+      <AppSidebar activeTab={activeTab} onChangeTab={changeTab} />
+
+      <main className="main-content">
+        <PageToolbar
+          activeTab={activeTab}
+          isPackageExportMode={isPackageExportMode}
+          canExportCertificateLedger={filteredCertificates.length > 0}
+          errorMessage={errorMsg}
+          onEnterPackageExportMode={enterPackageExportMode}
+          onExportCertificateLedger={handleExportCertificateLedger}
+          onNewCertificate={openNewCertModal}
+          onNewRegulation={openNewRegModal}
+          onNewCertificateType={openNewTypeModal}
+          onRetry={() => { void fetchData(); }}
+        />
+
+        <div className={`content-body ${activeTab === "regulations" || activeTab === "certificates" ? "content-body--list" : ""}`}>
+          {loading && (
+            <div className="loading-overlay" role="status" aria-live="polite">
+              <div className="loading-indicator"><Icons.Loader /> 数据处理中，请稍候...</div>
+            </div>
+          )}
+
+          {activeTab === "dashboard" && (
+            <DashboardView
+              stats={stats}
+              dashboardAlerts={dashboardAlerts}
+              annualReviewAlerts={annualReviewAlerts}
+              regulations={regulations}
+              onShowRegulations={() => changeTab("regulations")}
+              onShowCertificates={() => changeTab("certificates")}
+              onOpenRegulation={setViewingReg}
+              onOpenCertificate={setViewingCert}
+              onShowAnnualReviews={() => {
+                changeTab("certificates");
+                setAnnualReviewFocus(true);
+                setCertificatePage(1);
+              }}
+            />
+          )}
+
+          {activeTab === "regulations" && (
+            <RegulationsView
+              searchQuery={searchQuery}
+              selectedRegion={selectedRegion}
+              selectedCategory={selectedCategory}
+              categories={regCategoriesList}
+              isPackageExportMode={isPackageExportMode}
+              selectedTotal={selectedTotal}
+              selectedCertificateIds={selectedCertificateIds}
+              selectedRegulationIds={selectedRegulationIds}
+              allVisibleRegulationsSelected={allVisibleRegulationsSelected}
+              filteredRegulations={paginatedRegulations}
+              page={safeRegulationPage}
+              pageCount={regulationPageCount}
+              pageSize={DEFAULT_PAGE_SIZE}
+              totalRegulations={filteredRegulations.length}
+              draggedRegIndex={draggedRegIndex}
+              dragOverRegIndex={dragOverRegIndex}
+              onSearchQueryChange={(value) => { setSearchQuery(value); setRegulationPage(1); }}
+              onSelectedRegionChange={(value) => { setSelectedRegion(value); setRegulationPage(1); }}
+              onSelectedCategoryChange={(value) => { setSelectedCategory(value); setRegulationPage(1); }}
+              onClearFilters={() => {
+                setSearchQuery("");
+                setSelectedRegion("");
+                setSelectedCategory("");
+                setRegulationPage(1);
+              }}
+              onToggleVisibleRegulations={toggleVisibleRegulations}
+              onExportSelectionPackage={handleExportSelectionPackage}
+              onClearPackageSelection={clearPackageSelection}
+              onExitPackageExportMode={exitPackageExportMode}
+              onToggleRegulationSelection={toggleRegulationSelection}
+              onOpenFile={handleOpenFile}
+              onEditRegulation={handleEditRegulation}
+              onDeleteRegulation={handleDeleteRegulation}
+              onRegPointerDown={handleRegPointerDown}
+              onRegPointerMove={handleRegPointerMove}
+              onRegPointerUp={handleRegPointerUp}
+              onRegPointerCancel={resetRegDragState}
+              onRegulationRowClick={handleRegulationRowClick}
+              onPageChange={setRegulationPage}
+              getColumnWidth={(tableKey, columnKey) => getColumnWidth(tableKey, columnKey)}
+              columnMinimums={columnMinimums.regulations}
+              renderResizableHeader={renderResizableHeader}
+            />
+          )}
+
+          {activeTab === "certificates" && (
+            <CertificatesView
+              searchQuery={searchQuery}
+              selectedType={selectedType}
+              selectedEmarkCategory={selectedEmarkCategory}
+              selectedComponentType={selectedComponentType}
+              selectedComponentDetail={selectedComponentDetail}
+              selectedRopsKind={selectedRopsKind}
+              selectedPlatform={selectedPlatform}
+              annualReviewFocus={annualReviewFocus}
+              certificateTypes={certificateTypes}
+              platforms={platformsList}
+              isPackageExportMode={isPackageExportMode}
+              selectedTotal={selectedTotal}
+              selectedCertificateIds={selectedCertificateIds}
+              selectedRegulationIds={selectedRegulationIds}
+              allVisibleCertificatesSelected={allVisibleCertificatesSelected}
+              filteredCertificates={paginatedCertificates}
+              page={safeCertificatePage}
+              pageCount={certificatePageCount}
+              pageSize={DEFAULT_PAGE_SIZE}
+              totalCertificates={filteredCertificates.length}
+              draggedCertIndex={draggedCertIndex}
+              dragOverCertIndex={dragOverCertIndex}
+              onSearchQueryChange={(value) => { setSearchQuery(value); setCertificatePage(1); }}
+              onSelectedTypeChange={(value) => {
+                setSelectedType(value);
+                setSelectedEmarkCategory("");
+                setSelectedComponentType("");
+                setSelectedComponentDetail("");
+                setSelectedRopsKind("");
+                setCertificatePage(1);
+              }}
+              onSelectedEmarkCategoryChange={(value) => {
+                setSelectedEmarkCategory(value);
+                setSelectedComponentType("");
+                setSelectedComponentDetail("");
+                setSelectedRopsKind("");
+                setCertificatePage(1);
+              }}
+              onSelectedComponentTypeChange={(value) => {
+                setSelectedComponentType(value);
+                setSelectedComponentDetail("");
+                setCertificatePage(1);
+              }}
+              onSelectedComponentDetailChange={(value) => { setSelectedComponentDetail(value); setCertificatePage(1); }}
+              onSelectedRopsKindChange={(value) => { setSelectedRopsKind(value); setCertificatePage(1); }}
+              onSelectedPlatformChange={(value) => { setSelectedPlatform(value); setCertificatePage(1); }}
+              onClearFilters={() => {
+                setSearchQuery("");
+                setSelectedType("");
+                setSelectedEmarkCategory("");
+                setSelectedComponentType("");
+                setSelectedComponentDetail("");
+                setSelectedRopsKind("");
+                setSelectedPlatform("");
+                setAnnualReviewFocus(false);
+                setCertificatePage(1);
+              }}
+              onToggleVisibleCertificates={toggleVisibleCertificates}
+              onExportSelectionPackage={handleExportSelectionPackage}
+              onClearPackageSelection={clearPackageSelection}
+              onExitPackageExportMode={exitPackageExportMode}
+              onToggleCertificateSelection={toggleCertificateSelection}
+              onOpenFile={handleOpenFile}
+              onEditCertificate={handleEditCertificate}
+              onDeleteCertificate={handleDeleteCertificate}
+              onCertPointerDown={handleCertPointerDown}
+              onCertPointerMove={handleCertPointerMove}
+              onCertPointerUp={handleCertPointerUp}
+              onCertPointerCancel={resetCertDragState}
+              onCertificateRowClick={handleCertificateRowClick}
+              onPageChange={setCertificatePage}
+              getPairedTireCertificate={getPairedTireCertificate}
+              getColumnWidth={(tableKey, columnKey) => getColumnWidth(tableKey, columnKey)}
+              columnMinimums={columnMinimums.certificates}
+              renderResizableHeader={renderResizableHeader}
+            />
+          )}
+
+          {activeTab === "settings" && (
+            <SettingsView
+              certificateTypes={certificateTypes}
+              numberConflicts={numberConflicts}
+              themeMode={themeMode}
+              onThemeChange={handleThemeChange}
+              onNewType={openNewTypeModal}
+              onEditType={handleEditType}
+              onDeleteType={handleDeleteType}
+              onImportPackage={handleImportPackage}
+              onEditConflictCertificate={(id) => {
+                const certificate = certificates.find((item) => item.id === id);
+                if (certificate) handleEditCertificate(certificate);
+              }}
+              onDeleteConflictCertificate={handleDeleteCertificate}
+            />
+          )}
+        </div>
+      </main>
+      </div>
+
+      {showAddCert && (
+        <CertificateFormModal
+          editingCertificate={editingCert}
+          form={certForm}
+          certificateTypes={certificateTypes}
+          categories={categoriesList}
+          platforms={platformsList}
+          ropsKinds={ropsKindOptions}
+          subordinateOptions={subordinateCertificateOptions}
+          wholeOptions={wholeCertificateOptions}
+          pairableTireOptions={pairableTireOptions}
+          isDragging={isDraggingCert}
+          onSubmit={handleSaveCertificate}
+          onClose={() => setShowAddCert(false)}
+          onFormChange={setCertForm}
+          onTypeChange={handleTypeChange}
+          onSelectFile={handleSelectFileForCert}
+          onDragOver={handleDragOverCert}
+          onDragLeave={handleDragLeaveCert}
+          onDrop={handleDropCert}
+        />
+      )}
+
+      {showAddReg && (
+        <RegulationFormModal
+          isEditing={Boolean(editingReg)}
+          form={regForm}
+          categories={regCategoriesList}
+          isDragging={isDraggingReg}
+          onSubmit={handleSaveRegulation}
+          onClose={() => setShowAddReg(false)}
+          onFormChange={setRegForm}
+          onSelectFile={handleSelectFileForReg}
+          onDragOver={handleDragOverReg}
+          onDragLeave={handleDragLeaveReg}
+          onDrop={handleDropReg}
+        />
+      )}
+
+      {showAddType && (
+        <CertificateTypeModal
+          isEditing={Boolean(editingType)}
+          form={typeForm}
+          onSubmit={handleSaveType}
+          onClose={() => setShowAddType(false)}
+          onFormChange={setTypeForm}
+        />
+      )}
+
+      {viewingReg && (
+        <RegulationDetailModal
+          regulation={viewingReg}
+          onSaveAttachment={() => handleSaveAttachment("regulation", viewingReg.id!)}
+          onClose={() => setViewingReg(null)}
+          onEdit={(regulation) => { setViewingReg(null); handleEditRegulation(regulation); }}
+          onOpenFile={handleOpenFile}
+        />
+      )}
+
+      {viewingCert && processedCertificates.find((item) => item.id === viewingCert.id) && (
+        <CertificateDetailModal
+          certificate={viewingCert}
+          onSaveAttachment={() => handleSaveAttachment("certificate", viewingCert.id!)}
+          onExportBundle={handleExportCertificateBundle}
+          annualReviewStatus={processedCertificates.find((item) => item.id === viewingCert.id)!.annualReviewStatus}
+          annualReviewRecords={annualReviewRecords.filter((record) => record.certificate_id === viewingCert.id).sort((left, right) => right.scheduled_due_date.localeCompare(left.scheduled_due_date))}
+          getStatus={getStatus}
+          getLinkedComponentCertificates={getLinkedComponentCertificates}
+          getParentWholeCertificates={getParentWholeCertificates}
+          getPairedTireCertificate={getPairedTireCertificate}
+          onClose={() => setViewingCert(null)}
+          onEdit={(certificate) => { setViewingCert(null); handleEditCertificate(certificate); }}
+          onExportRelations={handleExportCertificateRelations}
+          onOpenFile={handleOpenFile}
+          onSelectCertificate={setViewingCert}
+          onAddAnnualReview={annualReviewWorkflow.openNew}
+          onEditAnnualReview={annualReviewWorkflow.openEdit}
+          onDeleteAnnualReview={annualReviewWorkflow.requestDelete}
+        />
+      )}
+      {annualReviewWorkflow.certificate && (
+        <AnnualReviewModal
+          certificate={annualReviewWorkflow.certificate}
+          isEditing={Boolean(annualReviewWorkflow.editingRecord)}
+          draft={annualReviewWorkflow.draft}
+          onDraftChange={annualReviewWorkflow.setDraft}
+          onSubmit={annualReviewWorkflow.save}
+          onClose={annualReviewWorkflow.close}
+        />
+      )}
+      <ToastViewport messages={toasts} onDismiss={dismissToast} />
+      <ConfirmDialog
+        state={confirmDialog}
+        busy={confirmBusy}
+        onClose={() => !confirmBusy && setConfirmDialog(null)}
+      />
+    </div>
+  );
+}

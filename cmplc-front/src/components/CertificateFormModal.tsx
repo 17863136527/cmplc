@@ -1,0 +1,428 @@
+import { useEffect, useRef, useState, type Dispatch, type DragEvent, type FormEvent, type SetStateAction } from "react";
+import type { Certificate, CertificateType } from "../types";
+import type { CertificateFormState } from "../domain/certificateForm";
+import { isWholeCertificateCategory } from "../domain/certificates";
+import { EMARK_COMPONENT_DETAIL_OPTIONS, EMARK_COMPONENT_TYPES } from "../constants";
+import { Icons } from "../icons";
+import { CertificateRelationPicker } from "./CertificateRelationPicker";
+import { normalizeDateYear, normalizePastedDate } from "../utils/date";
+import { parsePlatformList, serializePlatformList } from "../utils/platforms";
+
+type CertificateFormModalProps = {
+  editingCertificate: Certificate | null;
+  form: CertificateFormState;
+  certificateTypes: CertificateType[];
+  categories: readonly string[];
+  platforms: readonly string[];
+  ropsKinds: readonly string[];
+  subordinateOptions: Certificate[];
+  wholeOptions: Certificate[];
+  pairableTireOptions: Certificate[];
+  isDragging: boolean;
+  onSubmit: (event: FormEvent) => void;
+  onClose: () => void;
+  onFormChange: Dispatch<SetStateAction<CertificateFormState>>;
+  onTypeChange: (typeId: string) => void;
+  onSelectFile: () => void;
+  onDragOver: (event: DragEvent) => void;
+  onDragLeave: () => void;
+  onDrop: (event: DragEvent) => void;
+};
+
+export function CertificateFormModal({
+  editingCertificate,
+  form,
+  certificateTypes,
+  categories,
+  platforms,
+  ropsKinds,
+  subordinateOptions,
+  wholeOptions,
+  pairableTireOptions,
+  isDragging,
+  onSubmit,
+  onClose,
+  onFormChange,
+  onTypeChange,
+  onSelectFile,
+  onDragOver,
+  onDragLeave,
+  onDrop,
+}: CertificateFormModalProps) {
+  const [isPlatformPickerOpen, setIsPlatformPickerOpen] = useState(false);
+  const platformPickerRef = useRef<HTMLDivElement | null>(null);
+  const selectedType = certificateTypes.find((item) => item.id === Number(form.type_id));
+  const isEmark = selectedType?.name === "欧盟emark认证";
+  const isRops = selectedType?.name === "ROPS OECD认证";
+  const isCreating = !editingCertificate;
+  const isEmarkWhole = isEmark && form.category === "整机证书";
+  const isEmarkTire = isEmark && form.category === "零部件证书" && form.component_type === "轮胎";
+  const isEmarkRopsComponent = isEmark && form.category === "零部件证书" && form.component_type === "翻车保护结构(ROPS)";
+  const isEmarkGlass = isEmark && form.category === "零部件证书" && form.component_type === "玻璃";
+  const selectedPlatforms = parsePlatformList(form.platform);
+  const platformSummary = selectedPlatforms.length === 0
+    ? "未选择平台"
+    : selectedPlatforms.length <= 2
+      ? selectedPlatforms.join("、")
+      : `${selectedPlatforms.slice(0, 2).join("、")} 等 ${selectedPlatforms.length} 项`;
+
+  useEffect(() => {
+    if (!isPlatformPickerOpen) return;
+    const handlePointerDown = (event: PointerEvent) => {
+      if (event.target instanceof Node && platformPickerRef.current?.contains(event.target)) return;
+      setIsPlatformPickerOpen(false);
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setIsPlatformPickerOpen(false);
+    };
+    window.addEventListener("pointerdown", handlePointerDown);
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("pointerdown", handlePointerDown);
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [isPlatformPickerOpen]);
+
+  const updateForm = (patch: Partial<CertificateFormState>) => {
+    onFormChange((current) => ({ ...current, ...patch }));
+  };
+
+  return (
+    <div className="modal-overlay">
+      <div className="modal-content" role="dialog" aria-modal="true" aria-label={editingCertificate ? "编辑证书信息" : "录入新证书"}>
+        <form onSubmit={onSubmit}>
+          <div className="modal-header">
+            <h2>{editingCertificate ? "编辑证书信息" : "录入新证书"}</h2>
+            <button type="button" className="close-btn" onClick={onClose} aria-label="关闭证书表单" title="关闭"><Icons.Close /></button>
+          </div>
+          <div className="modal-body">
+            <div className="form-group">
+              <label>证书名称 <span style={{ color: "var(--color-danger)" }}>*</span></label>
+              <input type="text" className="form-control" placeholder="例如: 某拖拉机俄罗斯CU证书" value={form.name} onChange={(event) => updateForm({ name: event.target.value })} required />
+            </div>
+
+            <div className="form-row">
+              <div className="form-group">
+                <label>证书编号 <span style={{ color: "var(--color-danger)" }}>*</span></label>
+                <input type="text" className="form-control" placeholder="例如: RU C-CN.AB01.B.12345" value={form.number} onChange={(event) => updateForm({ number: event.target.value })} required />
+              </div>
+              <div className="form-group">
+                <label>证书类型 (选择模板计算期) <span style={{ color: "var(--color-danger)" }}>*</span></label>
+                <select className="form-control select-control" value={form.type_id} onChange={(event) => onTypeChange(event.target.value)} required>
+                  <option value="">-- 选择证书类型 --</option>
+                  {certificateTypes.map((type) => <option key={type.id} value={type.id}>{type.name}</option>)}
+                </select>
+              </div>
+            </div>
+
+            <div className="form-row">
+              <div className="form-group">
+                <label>整理分类 <span style={{ color: "var(--color-danger)" }}>*</span></label>
+                <select
+                  className="form-control select-control"
+                  value={isEmark && form.category !== "整机证书" && form.category !== "零部件证书" ? "零部件证书" : form.category}
+                  onChange={(event) => {
+                    const category = event.target.value;
+                    onFormChange((current) => ({
+                      ...current,
+                      category,
+                      ...(category !== "零部件证书" && category !== "零部件认证" ? {
+                        component_type: "", component_detail: "", manufacturer: "", tire_code: "", tire_ply_rating: "", paired_tire_id: "",
+                      } : {}),
+                      ...(category !== "整机证书" ? { model_type: "", model_variant: "" } : {}),
+                      ...(!isWholeCertificateCategory(category) ? { related_component_ids: [] } : { parent_whole_ids: [] }),
+                    }));
+                  }}
+                  required
+                >
+                  {isEmark
+                    ? <><option value="整机证书">整机证书</option><option value="零部件证书">零部件证书</option></>
+                    : categories.map((category) => <option key={category} value={category}>{category}</option>)}
+                </select>
+              </div>
+              <div className="form-group">
+                <label>平台分类 (按产品平台归类)</label>
+                <div className="platform-select" ref={platformPickerRef}>
+                  <button type="button" className={`platform-select-trigger ${isPlatformPickerOpen ? "open" : ""}`} onClick={() => setIsPlatformPickerOpen((open) => !open)}>
+                    <span className={selectedPlatforms.length === 0 ? "platform-placeholder" : ""}>{platformSummary}</span>
+                    {selectedPlatforms.length > 0 && <strong>{selectedPlatforms.length}</strong>}
+                  </button>
+                  {isPlatformPickerOpen && (
+                    <div className="platform-select-menu">
+                      <div className="platform-select-actions">
+                        <span>可多选平台</span>
+                        <button type="button" onClick={() => updateForm({ platform: "" })} disabled={selectedPlatforms.length === 0}>清空</button>
+                      </div>
+                      <div className="platform-option-grid">
+                        {platforms.map((platform) => (
+                          <label key={platform} className="platform-option">
+                            <input
+                              type="checkbox"
+                              checked={selectedPlatforms.includes(platform)}
+                              onChange={(event) => {
+                                const next = event.target.checked
+                                  ? [...selectedPlatforms, platform]
+                                  : selectedPlatforms.filter((item) => item !== platform);
+                                updateForm({ platform: serializePlatformList(next) });
+                              }}
+                            />
+                            <span>{platform}</span>
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {isRops && (
+              <div className="form-group">
+                <label>ROPS种类 {isCreating && <span style={{ color: "var(--color-danger)" }}>*</span>}</label>
+                <select className="form-control select-control" value={form.rops_kind} onChange={(event) => updateForm({ rops_kind: event.target.value })} required={isCreating}>
+                  <option value="">-- 选择ROPS种类 --</option>
+                  {ropsKinds.map((item) => <option key={item} value={item}>{item}</option>)}
+                </select>
+              </div>
+            )}
+
+            {isEmarkWhole && (
+              <div className="form-row">
+                <div className="form-group">
+                  <label>型式(type) {isCreating && <span style={{ color: "var(--color-danger)" }}>*</span>}</label>
+                  <input type="text" className="form-control" placeholder="例如: TP-1" value={form.model_type} onChange={(event) => updateForm({ model_type: event.target.value })} required={isCreating} />
+                </div>
+                <div className="form-group">
+                  <label>变型(variant) {isCreating && <span style={{ color: "var(--color-danger)" }}>*</span>}</label>
+                  <input type="text" className="form-control" placeholder="例如: TP-12543C" value={form.model_variant} onChange={(event) => updateForm({ model_variant: event.target.value })} required={isCreating} />
+                </div>
+              </div>
+            )}
+
+            {(form.category === "零部件证书" || form.category === "零部件认证") && (
+              <div className="form-group">
+                <label>厂家名称</label>
+                <input type="text" className="form-control" placeholder="手动输入零部件厂家，例如: 某某座椅厂/轮胎厂" value={form.manufacturer} onChange={(event) => updateForm({ manufacturer: event.target.value })} />
+              </div>
+            )}
+
+            {isEmark && form.category === "零部件证书" && (
+              <div className="form-row">
+                <div className="form-group">
+                  <label>零部件类型 {isCreating && <span style={{ color: "var(--color-danger)" }}>*</span>}</label>
+                  <select
+                    className="form-control select-control"
+                    value={form.component_type}
+                    onChange={(event) => onFormChange((current) => ({
+                      ...current,
+                      component_type: event.target.value,
+                      component_detail: "",
+                      ...(event.target.value !== "轮胎" ? { tire_code: "", tire_ply_rating: "", paired_tire_id: "" } : {}),
+                    }))}
+                    required={isCreating}
+                  >
+                    <option value="">-- 选择零部件类型 --</option>
+                    {EMARK_COMPONENT_TYPES.map((item) => <option key={item} value={item}>{item}</option>)}
+                  </select>
+                </div>
+
+                {form.component_type === "机械联结装置" && (
+                  <div className="form-group">
+                    <label>联结类型 {isCreating && <span style={{ color: "var(--color-danger)" }}>*</span>}</label>
+                    <select className="form-control select-control" value={form.component_detail} onChange={(event) => updateForm({ component_detail: event.target.value })} required={isCreating}>
+                      <option value="">-- 选择联结类型 --</option>
+                      {EMARK_COMPONENT_DETAIL_OPTIONS["机械联结装置"].map((item) => <option key={item} value={item}>{item}</option>)}
+                    </select>
+                  </div>
+                )}
+
+                {isEmarkRopsComponent && (
+                  <div className="form-group">
+                    <label>ROPS种类 {isCreating && <span style={{ color: "var(--color-danger)" }}>*</span>}</label>
+                    <select className="form-control select-control" value={form.component_detail} onChange={(event) => updateForm({ component_detail: event.target.value })} required={isCreating}>
+                      <option value="">-- 选择ROPS种类 --</option>
+                      {ropsKinds.map((item) => <option key={item} value={item}>{item}</option>)}
+                    </select>
+                  </div>
+                )}
+
+                {isEmarkGlass && (
+                  <div className="form-group">
+                    <label>玻璃类型 {isCreating && <span style={{ color: "var(--color-danger)" }}>*</span>}</label>
+                    <select className="form-control select-control" value={form.component_detail} onChange={(event) => updateForm({ component_detail: event.target.value })} required={isCreating}>
+                      <option value="">-- 选择玻璃类型 --</option>
+                      {EMARK_COMPONENT_DETAIL_OPTIONS["玻璃"].map((item) => <option key={item} value={item}>{item}</option>)}
+                    </select>
+                  </div>
+                )}
+
+                {form.component_type === "灯具" && (
+                  <div className="form-group">
+                    <label>灯具细分功能 {isCreating && <span style={{ color: "var(--color-danger)" }}>*</span>}</label>
+                    <select className="form-control select-control" value={form.component_detail} onChange={(event) => updateForm({ component_detail: event.target.value })} required={isCreating}>
+                      <option value="">-- 选择灯具细分 --</option>
+                      {EMARK_COMPONENT_DETAIL_OPTIONS["灯具"].map((item) => <option key={item} value={item}>{item}</option>)}
+                    </select>
+                  </div>
+                )}
+
+                {isEmarkTire && (
+                  <>
+                    <div className="form-group">
+                      <label>轮胎代号 {isCreating && <span style={{ color: "var(--color-danger)" }}>*</span>}</label>
+                      <input type="text" className="form-control" placeholder="例如: 6.00-12" value={form.tire_code} onChange={(event) => updateForm({ tire_code: event.target.value })} required={isCreating} />
+                    </div>
+                    <div className="form-group">
+                      <label>层级 {isCreating && <span style={{ color: "var(--color-danger)" }}>*</span>}</label>
+                      <input type="text" className="form-control" placeholder="例如: 8PR" value={form.tire_ply_rating} onChange={(event) => updateForm({ tire_ply_rating: event.target.value })} required={isCreating} />
+                    </div>
+                    <div className="form-group">
+                      <label>配对轮胎</label>
+                      <select className="form-control select-control" value={form.paired_tire_id} onChange={(event) => updateForm({ paired_tire_id: event.target.value })}>
+                        <option value="">不设置配对</option>
+                        {pairableTireOptions.map((item) => <option key={item.id} value={item.id}>{item.name} / {item.number}</option>)}
+                      </select>
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+
+            <CertificateRelationPicker
+              key={isWholeCertificateCategory(form.category) ? "children" : "parents"}
+              label={isWholeCertificateCategory(form.category) ? "关联下属证书" : "归属整机 / 整车证书"}
+              options={(isWholeCertificateCategory(form.category) ? subordinateOptions : wholeOptions).filter((item) => item.id !== editingCertificate?.id)}
+              selectedIds={isWholeCertificateCategory(form.category) ? form.related_component_ids : form.parent_whole_ids}
+              platforms={platforms}
+              onChange={(ids) => onFormChange((current) => isWholeCertificateCategory(current.category)
+                ? { ...current, related_component_ids: ids }
+                : { ...current, parent_whole_ids: ids })}
+            />
+
+            <div className="form-row">
+              <div className="form-group">
+                <label>发证日期</label>
+                <input
+                  type="date"
+                  className="form-control"
+                  value={form.issue_date}
+                  max="9999-12-31"
+                  onChange={(event) => updateForm({ issue_date: normalizeDateYear(event.target.value) })}
+                  onPaste={(event) => {
+                    const normalized = normalizePastedDate(event.clipboardData.getData("text"));
+                    if (!normalized) return;
+                    event.preventDefault();
+                    updateForm({ issue_date: normalized });
+                  }}
+                />
+              </div>
+              <div className="form-group">
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
+                  <label style={{ marginBottom: 0 }}>失效截止日期</label>
+                  <label style={{ display: "flex", alignItems: "center", gap: "6px", fontSize: "11px", cursor: "pointer" }}>
+                    <input type="checkbox" checked={form.is_perpetual} onChange={(event) => updateForm({ is_perpetual: event.target.checked, expiry_date: event.target.checked ? "" : form.expiry_date })} />
+                    <span>长期有效</span>
+                  </label>
+                </div>
+                <input type="date" className="form-control" value={form.expiry_date} max="9999-12-31" onChange={(event) => updateForm({ expiry_date: normalizeDateYear(event.target.value) })} disabled={form.is_perpetual} required={!form.is_perpetual} />
+              </div>
+            </div>
+
+            <div className="form-group annual-review-section">
+              <div className="annual-review-heading">
+                <label>年审要求</label>
+                <span className={`annual-review-summary ${form.annual_review_policy === "disabled" ? "is-muted" : ""}`}>
+                  {form.annual_review_policy === "custom"
+                    ? "单证书自定义"
+                    : form.annual_review_policy === "disabled"
+                      ? "不参与年审提醒"
+                      : selectedType?.annual_review_enabled
+                        ? `每 ${selectedType.annual_review_interval_months} 个月 · 提前 ${selectedType.annual_review_reminder_days} 天`
+                        : "类型未启用年审"}
+                </span>
+              </div>
+              <div className="annual-review-policy-control" role="group" aria-label="年审策略">
+                {([
+                  ["inherit", "继承类型"],
+                  ["custom", "自定义"],
+                  ["disabled", "关闭"],
+                ] as const).map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    className={`annual-review-policy-option ${form.annual_review_policy === value ? "is-active" : ""}`}
+                    aria-pressed={form.annual_review_policy === value}
+                    onClick={() => updateForm({ annual_review_policy: value })}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {form.annual_review_policy === "custom" && (
+                <div className="annual-review-fields">
+                  <div className="form-group">
+                    <label>基准日期</label>
+                    <input
+                      type="date"
+                      className="form-control"
+                      value={form.annual_review_anchor_date}
+                      max="9999-12-31"
+                      onChange={(event) => updateForm({ annual_review_anchor_date: normalizeDateYear(event.target.value) })}
+                    />
+                    <small className="form-hint">留空则使用发证日期</small>
+                  </div>
+                  <div className="form-group">
+                    <label>周期（月）</label>
+                    <input
+                      type="number"
+                      className="form-control"
+                      value={form.annual_review_interval_months}
+                      onChange={(event) => updateForm({ annual_review_interval_months: event.target.value })}
+                      min="1"
+                      max="120"
+                      required
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label>提前提醒（天）</label>
+                    <input
+                      type="number"
+                      className="form-control"
+                      value={form.annual_review_reminder_days}
+                      onChange={(event) => updateForm({ annual_review_reminder_days: event.target.value })}
+                      min="0"
+                      max="365"
+                      required
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="form-group">
+              <label>备注描述</label>
+              <textarea className="form-control" rows={2} placeholder="证书相关的产品型号、COP年审要求等备注信息..." value={form.notes} onChange={(event) => updateForm({ notes: event.target.value })} />
+            </div>
+
+            <div className="form-group">
+              <label>证书扫描件原文 (Tauri 物理拷贝本地存储)</label>
+              <div className={`file-upload-box ${form.file_name ? "has-file" : ""} ${isDragging ? "dragging" : ""}`} onClick={onSelectFile} onDragOver={onDragOver} onDragLeave={onDragLeave} onDrop={onDrop}>
+                <div className="upload-icon"><Icons.File /></div>
+                <div className="upload-text">
+                  {form.file_name ? <span>已选文件: {form.file_name} (也可拖放新文件至此)</span> : <span>点击或拖放证书 PDF、图片文件到此处进行物理拷贝</span>}
+                </div>
+              </div>
+              {form.file_name && (
+                <button type="button" className="file-clear" onClick={() => updateForm({ temp_src_path: null, file_name: null, file_path: null })}>清除附件</button>
+              )}
+            </div>
+          </div>
+          <div className="modal-footer">
+            <button type="button" className="btn btn-secondary" onClick={onClose}>取消</button>
+            <button type="submit" className="btn btn-primary">保存证书</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}

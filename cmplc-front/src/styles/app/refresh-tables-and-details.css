@@ -1,0 +1,281 @@
+.selection-toolbar {
+  border-color: var(--color-info-border);
+  background: var(--color-info-bg);
+}
+
+.list-panel {
+  padding: 0;
+}
+
+.list-panel > .filter-bar,
+.list-panel > .selection-toolbar {
+  margin-right: 18px;
+  margin-left: 18px;
+}
+
+.list-panel > .filter-bar {
+  padding-top: 18px;
+}
+
+.list-panel .table-wrapper {
+  border-right: 0;
+  border-left: 0;
+  border-radius: 0;
+}
+
+.custom-table {
+  font-size: 13px;
+}
+
+.custom-table th {
+  padding: 11px 14px;
+  background: var(--bg-surface-elevated);
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.custom-table td {
+  padding: 11px 14px;
+  min-width: 0;
+}
+
+.table-cell-text {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.custom-table tbody tr {
+  transition: background-color var(--transition-fast);
+}
+
+.table-primary-cell {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  color: var(--text-primary);
+  font-weight: 650;
+}
+
+.table-primary-cell > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.row-grip {
+  display: inline-flex;
+  flex: 0 0 auto;
+  margin-left: -8px;
+  color: var(--text-muted);
+  opacity: 0.35;
+  transition: opacity var(--transition-fast), color var(--transition-fast);
+}
+
+.custom-table tbody tr:hover .row-grip,
+.draggable-row.dragging-item .row-grip {
+  color: var(--primary);
+  opacity: 1;
+}
+
+.table-secondary-line {
+  margin-top: 2px;
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.annual-review-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.annual-review-date,
+.is-mono {
+  font-family: var(--font-mono);
+}
+
+.annual-review-detail-section {
+  border-top: 1px solid var(--border-color);
+  padding-top: 16px;
+}
+
+.detail-section-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 12px;
+}
+
+.detail-section-heading h4,
+.annual-review-history h5 {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 13px;
+}
+
+.detail-section-heading p {
+  margin: 4px 0 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.annual-review-rule-grid {
+  margin-bottom: 16px;
+}
+
+.annual-review-history h5 {
+  margin-bottom: 8px;
+}
+
+.annual-review-history .custom-table th,
+.annual-review-history .custom-table td {
+  padding: 8px 10px;
+}
+
+.certificate-detail-summary h3 {
+  color: var(--text-primary);
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.certificate-detail-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.certificate-detail-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-top: 16px;
+  border-top: 1px solid var(--border-color);
+}
+
+.certificate-detail-field {
+  min-width: 0;
+  padding: 10px 12px 10px 0;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.certificate-detail-field:nth-child(even) {
+  padding-right: 0;
+  padding-left: 12px;
+}
+
+.certificate-detail-field dt {
+  margin-bottom: 4px;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-weight: 650;
+}
+
+.certificate-detail-field dd {
+  overflow-wrap: anywhere;
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.certificate-detail-field dd.is-mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.detail-status.success {
+  color: var(--color-success);
+}
+
+.detail-status.warning {
+  color: var(--color-warning);
+}
+
+.detail-status.danger {
+  color: var(--color-danger);
+}
+
+@media (max-width: 560px) {
+  .certificate-detail-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .certificate-detail-field,
+  .certificate-detail-field:nth-child(even) {
+    padding-right: 0;
+    padding-left: 0;
+  }
+}
+
+.table-actions-cell {
+  position: sticky;
+  right: 0;
+  z-index: 2;
+  background: var(--bg-surface);
+  text-align: right;
+}
+
+.custom-table th:last-child {
+  position: sticky;
+  right: 0;
+  z-index: 5;
+  background: var(--bg-surface-elevated);
+}
+
+.custom-table tbody tr:hover .table-actions-cell {
+  background: var(--bg-surface-elevated);
+}
+
+.table-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.status-badge {
+  min-height: 24px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  line-height: 1.2;
+}
+
+.attachment-link {
+  font-size: 12.5px;
+}
+
+.pagination-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 54px;
+  padding: 10px 18px;
+  border-top: 1px solid var(--border-color);
+  background: var(--bg-surface);
+}
+
+.pagination-summary,
+.pagination-page {
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.pagination-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
