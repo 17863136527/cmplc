@@ -28,6 +28,7 @@ from models.entities import (  # noqa: E402
     TirePairing,
 )
 from services.numbers import normalize_certificate_number  # noqa: E402
+from services.records import canonical_type_name, infer_type_kind  # noqa: E402
 from services.seed import DEFAULT_TYPES  # noqa: E402
 from services.storage import storage  # noqa: E402
 
@@ -55,10 +56,11 @@ def main() -> None:
 
     with Session(engine) as session:
         if session.scalar(select(CertificateType.id).limit(1)) is None:
-            for name, months, days in DEFAULT_TYPES:
+            for name, kind, months, days in DEFAULT_TYPES:
                 session.add(
                     CertificateType(
                         name=name,
+                        kind=kind,
                         default_validity_months=months,
                         reminder_days=days,
                         annual_review_enabled=False,
@@ -70,10 +72,13 @@ def main() -> None:
 
         type_map: dict[int, int] = {}
         for row in source.execute("SELECT * FROM certificate_types"):
-            existing = session.scalar(select(CertificateType).where(CertificateType.name == row["name"]))
+            # 便携版历史数据里的 e-mark 名称变体统一归入“欧盟emark认证”，不再分裂类型
+            name = canonical_type_name(row["name"])
+            existing = session.scalar(select(CertificateType).where(CertificateType.name == name))
             if existing is None:
                 existing = CertificateType(
-                    name=row["name"],
+                    name=name,
+                    kind=infer_type_kind(name, row["kind"] if "kind" in row.keys() else None),
                     default_validity_months=row["default_validity_months"],
                     reminder_days=row["reminder_days"],
                     annual_review_enabled=bool(row["annual_review_enabled"]) if "annual_review_enabled" in row.keys() else False,

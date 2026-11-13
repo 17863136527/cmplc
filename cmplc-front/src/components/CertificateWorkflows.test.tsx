@@ -12,8 +12,8 @@ import { ConfirmDialog, type ConfirmDialogState } from "./ConfirmDialog";
 import { ToastViewport } from "./ToastViewport";
 
 const certificateTypes: CertificateType[] = [
-  { id: 1, name: "欧盟emark认证", default_validity_months: null, reminder_days: 90, annual_review_enabled: false, annual_review_interval_months: 12, annual_review_reminder_days: 90 },
-  { id: 2, name: "ROPS OECD认证", default_validity_months: null, reminder_days: 90, annual_review_enabled: false, annual_review_interval_months: 12, annual_review_reminder_days: 90 },
+  { id: 1, name: "欧盟emark认证", kind: "emark", default_validity_months: null, reminder_days: 90, annual_review_enabled: false, annual_review_interval_months: 12, annual_review_reminder_days: 90 },
+  { id: 2, name: "ROPS OECD认证", kind: "rops", default_validity_months: null, reminder_days: 90, annual_review_enabled: false, annual_review_interval_months: 12, annual_review_reminder_days: 90 },
 ];
 
 beforeAll(() => {

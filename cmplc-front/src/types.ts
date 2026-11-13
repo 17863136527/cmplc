@@ -1,6 +1,8 @@
 export interface CertificateType {
   id?: number;
   name: string;
+  // 稳定业务标记：""=普通类型，"emark"=欧盟emark，"rops"=ROPS OECD。名称可改，kind 不随名称变化
+  kind: string;
   default_validity_months: number | null;
   reminder_days: number;
   annual_review_enabled: boolean;
@@ -17,6 +19,7 @@ export interface Certificate {
   number: string;
   type_id: number;
   type_name?: string;
+  type_kind?: string;
   category: string;
   issue_date: string | null;
   expiry_date: string | null;

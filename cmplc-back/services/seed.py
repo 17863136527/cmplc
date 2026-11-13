@@ -3,13 +3,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from models.entities import CertificateType
 
+# (名称, 标记kind, 默认有效期月, 到期提醒天)
 DEFAULT_TYPES = [
-    ("俄罗斯CU认证", 60, 90),
-    ("欧盟emark认证", None, 90),
-    ("欧洲CE认证", None, 60),
-    ("ROPS OECD认证", None, 90),
-    ("发动机mar-1认证", 60, 120),
-    ("RPA4排放认证", 60, 90),
+    ("俄罗斯CU认证", "", 60, 90),
+    ("欧盟emark认证", "emark", None, 90),
+    ("欧洲CE认证", "", None, 60),
+    ("ROPS OECD认证", "rops", None, 90),
+    ("发动机mar-1认证", "", 60, 120),
+    ("RPA4排放认证", "", 60, 90),
 ]
 
 
@@ -17,10 +18,11 @@ async def seed_certificate_types(session: AsyncSession) -> None:
     count = await session.scalar(select(func.count()).select_from(CertificateType))
     if count:
         return
-    for name, months, days in DEFAULT_TYPES:
+    for name, kind, months, days in DEFAULT_TYPES:
         session.add(
             CertificateType(
                 name=name,
+                kind=kind,
                 default_validity_months=months,
                 reminder_days=days,
                 annual_review_enabled=False,

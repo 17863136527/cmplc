@@ -11,7 +11,9 @@ from models.entities import AnnualReviewRecord, Certificate, CertificateLink, Ce
 from services.numbers import normalize_certificate_number
 from services.records import (
     apply_certificate,
+    canonical_type_name,
     certificate_dict,
+    infer_type_kind,
     regulation_dict,
     review_dict,
     type_dict,
@@ -175,11 +177,13 @@ async def import_selection_package(session: AsyncSession, raw: bytes) -> dict:
 
             type_map: dict[int, int] = {}
             for package_type in manifest.get("certificate_types") or []:
-                name = package_type.get("name")
+                # 历史分享包里的 e-mark 名称变体统一归入“欧盟emark认证”
+                name = canonical_type_name(package_type.get("name") or "")
                 existing = await session.scalar(select(CertificateType).where(CertificateType.name == name))
                 if existing is None:
                     existing = CertificateType(
                         name=name,
+                        kind=infer_type_kind(name, package_type.get("kind")),
                         default_validity_months=package_type.get("default_validity_months"),
                         reminder_days=package_type.get("reminder_days") or 90,
                         annual_review_enabled=bool(package_type.get("annual_review_enabled")),

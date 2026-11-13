@@ -1,13 +1,11 @@
 import type React from "react";
 import {
   EMARK_CERTIFICATE_CATEGORIES,
-  EMARK_CERTIFICATE_TYPE_NAME,
   EMARK_COMPONENT_DETAIL_OPTIONS,
   EMARK_COMPONENT_TYPES,
-  ROPS_OECD_CERTIFICATE_TYPE_NAME,
 } from "../constants";
 import { useAuth } from "../auth";
-import { isEmarkTireCertificateRecord } from "../domain/certificates";
+import { isEmarkCertificateType, isEmarkTireCertificateRecord, isRopsCertificateType } from "../domain/certificates";
 import type { AnnualReviewStatus } from "../domain/annualReview";
 import { Icons } from "../icons";
 import type { Certificate, CertificateType } from "../types";
@@ -139,8 +137,8 @@ export function CertificatesView({
 }: CertificatesViewProps) {
   const { canEdit } = useAuth();
   const selectedCertificateType = certificateTypes.find((item) => item.id === Number(selectedType));
-  const isEmark = selectedCertificateType?.name === EMARK_CERTIFICATE_TYPE_NAME;
-  const isRops = selectedCertificateType?.name === ROPS_OECD_CERTIFICATE_TYPE_NAME;
+  const isEmark = isEmarkCertificateType(selectedCertificateType);
+  const isRops = isRopsCertificateType(selectedCertificateType);
   const componentDetailOptions = isEmark && selectedEmarkCategory === "零部件证书"
     ? EMARK_COMPONENT_DETAIL_OPTIONS[selectedComponentType] || []
     : [];

@@ -3,9 +3,9 @@ import type { Certificate, CertificateType } from "../types";
 import { matchesCertificateTypeFilters, resolveCertificateCategoryForType, type CertificateTypeFilterState } from "./certificates";
 
 const certificateTypes: CertificateType[] = [
-  { id: 1, name: "欧盟emark认证", default_validity_months: null, reminder_days: 90, annual_review_enabled: false, annual_review_interval_months: 12, annual_review_reminder_days: 90 },
-  { id: 2, name: "ROPS OECD认证", default_validity_months: null, reminder_days: 90, annual_review_enabled: false, annual_review_interval_months: 12, annual_review_reminder_days: 90 },
-  { id: 3, name: "其他证书", default_validity_months: null, reminder_days: 90, annual_review_enabled: false, annual_review_interval_months: 12, annual_review_reminder_days: 90 },
+  { id: 1, name: "欧盟emark认证", kind: "emark", default_validity_months: null, reminder_days: 90, annual_review_enabled: false, annual_review_interval_months: 12, annual_review_reminder_days: 90 },
+  { id: 2, name: "ROPS OECD认证", kind: "rops", default_validity_months: null, reminder_days: 90, annual_review_enabled: false, annual_review_interval_months: 12, annual_review_reminder_days: 90 },
+  { id: 3, name: "其他证书", kind: "", default_validity_months: null, reminder_days: 90, annual_review_enabled: false, annual_review_interval_months: 12, annual_review_reminder_days: 90 },
 ];
 
 const createCertificate = (overrides: Partial<Certificate> = {}): Certificate => ({
@@ -57,6 +57,16 @@ describe("resolveCertificateCategoryForType", () => {
 describe("matchesCertificateTypeFilters", () => {
   it("shows all types when no certificate type is selected", () => {
     expect(matchesCertificateTypeFilters(createCertificate({ type_id: 3 }), certificateTypes, createFilterState({ selectedComponentType: "灯具" }))).toBe(true);
+  });
+
+  it("treats emark by kind even when the type name was edited", () => {
+    const renamedEmarkTypes: CertificateType[] = [
+      { ...certificateTypes[0], name: "欧盟e-mark认证" },
+      certificateTypes[1],
+      certificateTypes[2],
+    ];
+    const lamp = createCertificate({ type_id: 1, category: "零部件证书", component_type: "灯具", component_detail: "前照灯" });
+    expect(matchesCertificateTypeFilters(lamp, renamedEmarkTypes, createFilterState({ selectedType: "1", selectedEmarkCategory: "零部件证书", selectedComponentType: "灯具", selectedComponentDetail: "前照灯" }))).toBe(true);
   });
 
   it("filters EMark certificates through category, component and detail", () => {

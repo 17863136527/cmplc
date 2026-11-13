@@ -1,6 +1,8 @@
 __pycache__/
 .venv/
 .env
+# 本地联调 django_user 验签公钥（生产用 jwt_public.key）
+jwt_public.local.key
 *.db
 storage/
 logs/

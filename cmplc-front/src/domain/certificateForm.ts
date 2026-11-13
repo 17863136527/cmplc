@@ -1,5 +1,5 @@
 import type { AnnualReviewPolicy, Certificate, CertificateType } from "../types";
-import { isWholeCertificateCategory, resolveCertificateCategoryForType } from "./certificates";
+import { isEmarkCertificateType, isRopsCertificateType, isWholeCertificateCategory, resolveCertificateCategoryForType } from "./certificates";
 
 export type CertificateFormState = {
   name: string;
@@ -69,12 +69,19 @@ export const applyCertificateTypeChange = (
   typeId: string,
   certificateTypes: CertificateType[],
   now = new Date(),
+  isEditing = false,
 ): CertificateFormState => {
   if (!typeId) return { ...form, type_id: "" };
   const type = certificateTypes.find((item) => item.id === Number(typeId));
-  const isEmark = type?.name === "欧盟emark认证";
-  const isRops = type?.name === "ROPS OECD认证";
+  const isEmark = isEmarkCertificateType(type);
+  const isRops = isRopsCertificateType(type);
   const isPerpetual = type?.default_validity_months === null;
+
+  // 编辑已有记录时只换类型，不动分类、日期和已填写的专属字段，避免历史数据被静默清空
+  if (isEditing) {
+    return { ...form, type_id: typeId };
+  }
+
   const expiryDate = new Date(now);
   expiryDate.setMonth(expiryDate.getMonth() + (type?.default_validity_months ?? 0));
   const category = resolveCertificateCategoryForType(form.category, isEmark);
@@ -103,7 +110,6 @@ export const applyCertificateTypeChange = (
 export const toCertificatePayload = (
   form: CertificateFormState,
   editingCertificate: Certificate | null,
-  flags: { isEmarkWhole: boolean; isRops: boolean; isEmarkTire: boolean },
   filePath: string | null,
 ): Certificate => ({
   id: editingCertificate?.id,
@@ -130,10 +136,11 @@ export const toCertificatePayload = (
   manufacturer: form.manufacturer || null,
   component_type: form.component_type || null,
   component_detail: form.component_detail || null,
-  model_type: flags.isEmarkWhole ? form.model_type.trim() || null : null,
-  model_variant: flags.isEmarkWhole ? form.model_variant.trim() || null : null,
-  rops_kind: flags.isRops ? form.rops_kind.trim() || null : null,
-  tire_code: flags.isEmarkTire ? form.tire_code.trim() || null : null,
-  tire_ply_rating: flags.isEmarkTire ? form.tire_ply_rating.trim() || null : null,
+  // 表单值来自记录本身，保存即原样写回；不再按类型名称清空已有字段
+  model_type: form.model_type.trim() || null,
+  model_variant: form.model_variant.trim() || null,
+  rops_kind: form.rops_kind.trim() || null,
+  tire_code: form.tire_code.trim() || null,
+  tire_ply_rating: form.tire_ply_rating.trim() || null,
   sort_order: editingCertificate?.sort_order ?? null,
 });

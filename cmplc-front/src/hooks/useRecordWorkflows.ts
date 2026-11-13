@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type Dispatch, type FormEvent, type S
 import { api } from "../api";
 import type { Certificate, CertificateLink, CertificateNumberConflictGroup, CertificateType, Regulation, TirePairing } from "../types";
 import { applyCertificateTypeChange, createCertificateForm, toCertificatePayload, type CertificateFormState } from "../domain/certificateForm";
-import { isWholeCertificateCategory } from "../domain/certificates";
+import { isEmarkCertificateType, isRopsCertificateType, isWholeCertificateCategory } from "../domain/certificates";
 import type { RegulationFormState } from "../components/RegulationFormModal";
 import type { CertificateTypeFormState } from "../components/CertificateTypeModal";
 import type { ConfirmDialogState } from "../components/ConfirmDialog";
@@ -67,8 +67,8 @@ export function useRecordWorkflows({
   const [numberConflicts, setNumberConflicts] = useState<CertificateNumberConflictGroup[]>([]);
 
   const selectedCertificateType = certificateTypes.find((item) => item.id === Number(certForm.type_id));
-  const isEmark = selectedCertificateType?.name === "欧盟emark认证";
-  const isRops = selectedCertificateType?.name === "ROPS OECD认证";
+  const isEmark = isEmarkCertificateType(selectedCertificateType);
+  const isRops = isRopsCertificateType(selectedCertificateType);
   const isEmarkWholeCertificate = isEmark && certForm.category === "整机证书";
   const isEmarkTireCertificate = isEmark && certForm.category === "零部件证书" && certForm.component_type === "轮胎";
   const isEmarkRopsComponentCertificate = isEmark && certForm.category === "零部件证书" && certForm.component_type === "翻车保护结构(ROPS)";
@@ -158,11 +158,7 @@ export function useRecordWorkflows({
     try {
       let finalFilePath = certForm.file_path;
       if (certForm.temp_src_path) finalFilePath = await api.copyFileToAttachments(certForm.temp_src_path);
-      const certificate = toCertificatePayload(certForm, editingCert, {
-        isEmarkWhole: isEmarkWholeCertificate,
-        isRops,
-        isEmarkTire: isEmarkTireCertificate,
-      }, finalFilePath);
+      const certificate = toCertificatePayload(certForm, editingCert, finalFilePath);
       let savedCertificateId = editingCert?.id;
       if (editingCert) await api.updateCertificate(certificate);
       else savedCertificateId = await api.addCertificate(certificate);
@@ -260,6 +256,7 @@ export function useRecordWorkflows({
       const certificateType: CertificateType = {
         id: editingType?.id,
         name: typeForm.name,
+        kind: editingType?.kind ?? "",
         default_validity_months: typeForm.is_perpetual ? null : parseInt(typeForm.default_validity_months) || null,
         reminder_days: parseInt(typeForm.reminder_days) || 90,
         annual_review_enabled: typeForm.annual_review_enabled,
@@ -310,7 +307,7 @@ export function useRecordWorkflows({
     isEmarkWholeCertificate,
     isEmarkTireCertificate,
     isCreatingCertificate,
-    handleTypeChange: (typeId: string) => setCertForm((current) => applyCertificateTypeChange(current, typeId, certificateTypes)),
+    handleTypeChange: (typeId: string) => setCertForm((current) => applyCertificateTypeChange(current, typeId, certificateTypes, new Date(), Boolean(editingCert))),
     handleSaveCertificate,
     handleEditCertificate: (certificate: Certificate) => {
       setEditingCert(certificate);

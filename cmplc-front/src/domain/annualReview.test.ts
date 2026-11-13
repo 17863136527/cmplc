@@ -5,6 +5,7 @@ import type { AnnualReviewRecord, Certificate, CertificateType } from "../types"
 const type: CertificateType = {
   id: 1,
   name: "测试类型",
+  kind: "",
   default_validity_months: null,
   reminder_days: 90,
   annual_review_enabled: true,

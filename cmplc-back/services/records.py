@@ -9,8 +9,29 @@ from services.numbers import normalize_certificate_number, similarity_key
 from services.storage import storage
 
 WHOLE_CATEGORIES = {"整机证书", "整车证书", "整车认证"}
+# 内置类型的稳定标记：名称可改，kind 不可改
+EMARK_KIND = "emark"
+ROPS_KIND = "rops"
+# 历史名称，仅用于导入归一化与错误提示
 EMARK_TYPE = "欧盟emark认证"
 ROPS_TYPE = "ROPS OECD认证"
+# 便携版/分享包里出现过的 e-mark 名称变体，导入时统一归一化，避免类型继续分裂
+EMARK_NAME_VARIANTS = {"欧盟e-mark认证", "欧盟E-MARK认证", "E-mark认证", "E-MARK认证", "emark认证"}
+
+
+def canonical_type_name(name: str) -> str:
+    stripped = (name or "").strip()
+    return EMARK_TYPE if stripped in EMARK_NAME_VARIANTS else stripped
+
+
+def infer_type_kind(name: str, explicit_kind: str | None = None) -> str:
+    if explicit_kind in {EMARK_KIND, ROPS_KIND}:
+        return explicit_kind
+    if name in {EMARK_TYPE, *EMARK_NAME_VARIANTS}:
+        return EMARK_KIND
+    if name == ROPS_TYPE:
+        return ROPS_KIND
+    return ""
 
 
 def stamp(value: datetime | None) -> str | None:
@@ -23,6 +44,7 @@ def type_dict(item: CertificateType) -> dict:
     return {
         "id": item.id,
         "name": item.name,
+        "kind": item.kind or "",
         "default_validity_months": item.default_validity_months,
         "reminder_days": item.reminder_days,
         "annual_review_enabled": bool(item.annual_review_enabled),
@@ -38,6 +60,7 @@ def certificate_dict(item: Certificate) -> dict:
         "number": item.number,
         "type_id": item.type_id,
         "type_name": item.certificate_type.name if item.certificate_type else None,
+        "type_kind": item.certificate_type.kind if item.certificate_type else "",
         "category": item.category,
         "issue_date": item.issue_date,
         "expiry_date": item.expiry_date,
@@ -95,22 +118,23 @@ class RecordError(Exception):
     pass
 
 
-def validate_certificate(payload: dict, type_name: str, creating: bool) -> None:
+def validate_certificate(payload: dict, certificate_type: CertificateType, creating: bool) -> None:
     if not has_text(payload.get("name")) or not has_text(payload.get("number")):
         raise RecordError("证书名称和编号均为必填项。")
     if not creating:
         return
     category = payload.get("category") or ""
-    if type_name == ROPS_TYPE and not has_text(payload.get("rops_kind")):
+    kind = certificate_type.kind or ""
+    if kind == ROPS_KIND and not has_text(payload.get("rops_kind")):
         raise RecordError("新建ROPS OECD认证证书时，ROPS种类为必填项。")
-    if type_name == EMARK_TYPE and category in WHOLE_CATEGORIES:
+    if kind == EMARK_KIND and category in WHOLE_CATEGORIES:
         if not has_text(payload.get("model_type")) or not has_text(payload.get("model_variant")):
             raise RecordError("录入欧盟emark整机证书时，型式(type)和变型(variant)为必填项。")
-    if type_name == EMARK_TYPE and category == "零部件证书" and payload.get("component_type") == "轮胎":
+    if kind == EMARK_KIND and category == "零部件证书" and payload.get("component_type") == "轮胎":
         if not has_text(payload.get("tire_code")) or not has_text(payload.get("tire_ply_rating")):
             raise RecordError("新建欧盟emark轮胎证书时，轮胎代号和层级为必填项。")
     if (
-        type_name == EMARK_TYPE
+        kind == EMARK_KIND
         and category == "零部件证书"
         and payload.get("component_type") in {"翻车保护结构(ROPS)", "玻璃"}
         and not has_text(payload.get("component_detail"))
@@ -267,6 +291,11 @@ async def save_type(session: AsyncSession, payload: dict, item: CertificateType 
         raise RecordError("证书类型名称已存在。")
     target = item or CertificateType()
     target.name = name
+    if "kind" in payload and payload["kind"] not in {"", EMARK_KIND, ROPS_KIND}:
+        raise RecordError("证书类型标记无效。")
+    if payload.get("kind"):
+        # 前端不传 kind 时保留原标记，避免改名后丢失 e-mark/ROPS 识别
+        target.kind = payload["kind"]
     target.default_validity_months = payload.get("default_validity_months")
     target.reminder_days = payload.get("reminder_days") if payload.get("reminder_days") is not None else 90
     target.annual_review_enabled = bool(payload.get("annual_review_enabled"))
@@ -287,7 +316,7 @@ async def delete_type(session: AsyncSession, type_id: int) -> None:
 
 async def save_certificate(session: AsyncSession, payload: dict, item: Certificate | None = None) -> Certificate:
     certificate_type = await get_type(session, int(payload["type_id"]))
-    validate_certificate(payload, certificate_type.name, item is None)
+    validate_certificate(payload, certificate_type, item is None)
     previous_file = item.file_path if item else None
     target = item or Certificate()
     apply_certificate(target, payload)

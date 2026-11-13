@@ -89,7 +89,8 @@ services:
       minio:
         condition: service_healthy
     networks:
-      - app-network
+      app-network:
+        ipv4_address: 172.21.0.5
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
       interval: 30s
@@ -112,7 +113,8 @@ services:
     ports:
       - "127.0.0.1:8102:80"
     networks:
-      - app-network
+      app-network:
+        ipv4_address: 172.21.0.6
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost/"]
       interval: 30s
@@ -122,6 +124,10 @@ services:
 networks:
   app-network:
     driver: bridge
+    ipam:
+      config:
+        - subnet: 172.21.0.0/24
+          gateway: 172.21.0.1
 
 volumes:
   mysql_data:

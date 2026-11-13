@@ -11,6 +11,8 @@ class CertificateType(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     name: Mapped[str] = mapped_column(String(128), unique=True, nullable=False)
+    # 稳定业务标记，不随名称修改：""=普通类型，"emark"=欧盟emark，"rops"=ROPS OECD
+    kind: Mapped[str] = mapped_column(String(32), nullable=False, default="")
     default_validity_months: Mapped[int | None] = mapped_column(Integer, nullable=True)
     reminder_days: Mapped[int] = mapped_column(Integer, nullable=False, default=90)
     annual_review_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)

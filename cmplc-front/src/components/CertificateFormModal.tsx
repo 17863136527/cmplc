@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type Dispatch, type DragEvent, type FormEvent, type SetStateAction } from "react";
 import type { Certificate, CertificateType } from "../types";
 import type { CertificateFormState } from "../domain/certificateForm";
-import { isWholeCertificateCategory } from "../domain/certificates";
+import { isEmarkCertificateType, isRopsCertificateType, isWholeCertificateCategory } from "../domain/certificates";
 import { EMARK_COMPONENT_DETAIL_OPTIONS, EMARK_COMPONENT_TYPES } from "../constants";
 import { Icons } from "../icons";
 import { CertificateRelationPicker } from "./CertificateRelationPicker";
@@ -52,14 +52,20 @@ export function CertificateFormModal({
   const [isPlatformPickerOpen, setIsPlatformPickerOpen] = useState(false);
   const platformPickerRef = useRef<HTMLDivElement | null>(null);
   const selectedType = certificateTypes.find((item) => item.id === Number(form.type_id));
-  const isEmark = selectedType?.name === "欧盟emark认证";
-  const isRops = selectedType?.name === "ROPS OECD认证";
+  const isEmark = isEmarkCertificateType(selectedType);
+  const isRops = isRopsCertificateType(selectedType);
   const isCreating = !editingCertificate;
   const isEmarkWhole = isEmark && form.category === "整机证书";
   const isEmarkTire = isEmark && form.category === "零部件证书" && form.component_type === "轮胎";
   const isEmarkRopsComponent = isEmark && form.category === "零部件证书" && form.component_type === "翻车保护结构(ROPS)";
   const isEmarkGlass = isEmark && form.category === "零部件证书" && form.component_type === "玻璃";
   const selectedPlatforms = parsePlatformList(form.platform);
+  // 非 emark 类型下，历史数据可能仍是“整机证书/零部件证书”，把当前值补进选项避免下拉显示空白
+  const genericCategoryOptions = [...categories];
+  if (!isEmark && form.category && !genericCategoryOptions.includes(form.category)) {
+    genericCategoryOptions.push(form.category);
+  }
+  const categoryOptions = isEmark ? ["整机证书", "零部件证书"] : genericCategoryOptions;
   const platformSummary = selectedPlatforms.length === 0
     ? "未选择平台"
     : selectedPlatforms.length <= 2
@@ -137,7 +143,7 @@ export function CertificateFormModal({
                 >
                   {isEmark
                     ? <><option value="整机证书">整机证书</option><option value="零部件证书">零部件证书</option></>
-                    : categories.map((category) => <option key={category} value={category}>{category}</option>)}
+                    : categoryOptions.map((category) => <option key={category} value={category}>{category}</option>)}
                 </select>
               </div>
               <div className="form-group">
