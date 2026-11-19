@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Icons } from "../icons";
+import { useDraggableDialog } from "../hooks/useDraggableDialog";
 
 export type ConfirmDialogState = {
   title: string;
@@ -19,7 +20,7 @@ type ConfirmDialogProps = {
 
 export function ConfirmDialog({ state, busy, onClose }: ConfirmDialogProps) {
   const [verification, setVerification] = useState("");
-  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const { dialogRef, dialogProps, handleProps } = useDraggableDialog(state);
   const confirmButtonRef = useRef<HTMLButtonElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
@@ -77,18 +78,22 @@ export function ConfirmDialog({ state, busy, onClose }: ConfirmDialogProps) {
   return (
     <div className="modal-overlay" onMouseDown={() => !busy && onClose()}>
       <div
-        ref={dialogRef}
-        className="confirm-dialog"
+        {...dialogProps}
+        className="confirm-dialog draggable-dialog"
         role="dialog"
         aria-modal="true"
         aria-labelledby="confirm-dialog-title"
         onMouseDown={(event) => event.stopPropagation()}
       >
-        <div className={`confirm-dialog-icon ${state.tone === "danger" ? "danger" : ""}`}>
-          <Icons.Alert />
+        <div className="confirm-dialog-header dialog-drag-handle" {...handleProps}>
+          <div className={`confirm-dialog-icon ${state.tone === "danger" ? "danger" : ""}`}>
+            <Icons.Alert />
+          </div>
+          <div className="confirm-dialog-copy">
+            <h2 id="confirm-dialog-title">{state.title}</h2>
+          </div>
         </div>
         <div className="confirm-dialog-copy">
-          <h2 id="confirm-dialog-title">{state.title}</h2>
           <p>{state.description}</p>
         </div>
         {state.candidates && state.candidates.length > 0 && (

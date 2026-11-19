@@ -22,6 +22,21 @@ describe("certificate form pure logic", () => {
     expect(form).toMatchObject({ issue_date: "2026-07-11", expiry_date: "2031-07-11", is_perpetual: false });
   });
 
+  it("uses the local calendar at 00:30", () => {
+    const form = applyCertificateTypeChange(createCertificateForm(), "1", types, new Date(2026, 10, 17, 0, 30));
+    expect(form.issue_date).toBe("2026-11-17");
+  });
+
+  it.each([
+    [new Date(2026, 0, 31, 0, 30), 1, "2026-02-28"],
+    [new Date(2024, 0, 31, 0, 30), 1, "2024-02-29"],
+    [new Date(2024, 1, 29, 0, 30), 12, "2025-02-28"],
+  ])("clamps default validity to the target month end", (now, months, expected) => {
+    const configured = [{ ...types[0], default_validity_months: months }];
+    const form = applyCertificateTypeChange(createCertificateForm(), "1", configured, now);
+    expect(form.expiry_date).toBe(expected);
+  });
+
   it("keeps category and emark fields when editing an existing record", () => {
     const editing = createCertificateForm({
       name: "牌照灯证书",

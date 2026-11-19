@@ -2,6 +2,7 @@ import type React from "react";
 import { Icons } from "../icons";
 import type { Certificate } from "../types";
 import type { AnnualReviewDraft } from "../hooks/useAnnualReviewWorkflows";
+import { useDraggableDialog } from "../hooks/useDraggableDialog";
 
 type Props = {
   certificate: Certificate;
@@ -13,11 +14,12 @@ type Props = {
 };
 
 export function AnnualReviewModal({ certificate, isEditing, draft, onDraftChange, onSubmit, onClose }: Props) {
+  const { dialogProps, handleProps } = useDraggableDialog();
   return (
     <div className="modal-overlay" onMouseDown={onClose}>
-      <div className="modal-content annual-review-modal" role="dialog" aria-modal="true" aria-label={isEditing ? "编辑年审记录" : "登记年审完成"} onMouseDown={(event) => event.stopPropagation()}>
+      <div {...dialogProps} className="modal-content annual-review-modal draggable-dialog" role="dialog" aria-modal="true" aria-label={isEditing ? "编辑年审记录" : "登记年审完成"} onMouseDown={(event) => event.stopPropagation()}>
         <form onSubmit={onSubmit}>
-          <div className="modal-header">
+          <div className="modal-header dialog-drag-handle" {...handleProps}>
             <div>
               <h2>{isEditing ? "编辑年审记录" : "登记年审完成"}</h2>
               <p className="modal-subtitle">{certificate.name} · {certificate.number}</p>

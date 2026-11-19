@@ -89,3 +89,14 @@
     grid-template-columns: 1fr;
   }
 }
+
+@media (max-height: 560px) {
+  .content-body--list {
+    overflow-y: auto;
+  }
+
+  .content-body--list > .list-panel {
+    min-height: 400px;
+    flex-shrink: 0;
+  }
+}

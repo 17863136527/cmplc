@@ -1,6 +1,7 @@
 import { useAuth } from "../auth";
 import { Icons } from "../icons";
 import type { Regulation } from "../types";
+import { useDraggableDialog } from "../hooks/useDraggableDialog";
 
 type RegulationDetailModalProps = {
   regulation: Regulation;
@@ -17,11 +18,12 @@ export function RegulationDetailModal({
   onOpenFile,
   onSaveAttachment,
 }: RegulationDetailModalProps) {
+  const { dialogProps, handleProps } = useDraggableDialog(regulation.id);
   const { canEdit } = useAuth();
   return (
     <div className="modal-overlay" onClick={onClose}>
-      <div className="modal-content" role="dialog" aria-modal="true" aria-label="法规详细信息" onClick={(e) => e.stopPropagation()}>
-        <div className="modal-header">
+      <div {...dialogProps} className="modal-content draggable-dialog" role="dialog" aria-modal="true" aria-label="法规详细信息" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-header dialog-drag-handle" {...handleProps}>
           <h2>法规详细信息</h2>
           <button className="close-btn" onClick={onClose} aria-label="关闭法规详情" title="关闭"><Icons.Close /></button>
         </div>

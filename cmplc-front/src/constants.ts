@@ -14,6 +14,7 @@ export const DEFAULT_COLUMN_WIDTHS: Record<TableKey, Record<string, number>> = {
     actions: 96,
   },
   certificates: {
+    businessType: 112,
     select: 44,
     name: 240,
     number: 180,
@@ -29,6 +30,8 @@ export const DEFAULT_COLUMN_WIDTHS: Record<TableKey, Record<string, number>> = {
 };
 
 export const CERTIFICATE_CATEGORIES = ["整车认证", "机具认证", "零部件认证", "发动机认证", "排放认证"];
+export const BUSINESS_TYPES = ["收获机", "拖拉机"] as const;
+export const EAC_CERTIFICATE_TYPE_NAME = "俄罗斯CU认证";
 
 export const REGULATION_CATEGORIES = ["整车", "机具", "零部件", "安全结构", "排放/噪声", "其他法规"];
 

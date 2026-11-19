@@ -40,6 +40,8 @@ export default function App() {
     certificates,
     regulations,
     certificateTypes,
+    eacCategoryTags,
+    setEacCategoryTags,
     certificateLinks,
     tirePairings,
     annualReviewRecords,
@@ -84,6 +86,8 @@ export default function App() {
     setShowAddType,
     editingCert,
     editingReg,
+    savingCertificate,
+    savingRegulation,
     editingType,
     viewingReg,
     setViewingReg,
@@ -117,10 +121,11 @@ export default function App() {
     certificateLinks,
     tirePairings,
     setLoading,
-    fetchData,
+    fetchData: () => fetchData(true),
     notify,
     setConfirmDialog,
     setConfirmBusy,
+    onEacCategorySaved: (label) => setEacCategoryTags((current) => [...new Set([...current, label])].sort()),
   });
 
   const categoriesList = CERTIFICATE_CATEGORIES;
@@ -244,6 +249,7 @@ export default function App() {
     toggleVisibleCertificates, toggleVisibleRegulations,
     clearPackageSelection, enterPackageExportMode, exitPackageExportMode,
     handleExportSelectionPackage, handleSaveAttachment, handleExportCertificateBundle,
+    exportingBundle,
     handleExportCertificateRelations, handleExportCertificateLedger,
     handleImportPackage,
   } = useDataTransfers({
@@ -472,9 +478,11 @@ export default function App() {
 
       {showAddCert && (
         <CertificateFormModal
+          saving={savingCertificate}
           editingCertificate={editingCert}
           form={certForm}
           certificateTypes={certificateTypes}
+          eacCategoryTags={eacCategoryTags}
           categories={categoriesList}
           platforms={platformsList}
           ropsKinds={ropsKindOptions}
@@ -495,6 +503,7 @@ export default function App() {
 
       {showAddReg && (
         <RegulationFormModal
+          saving={savingRegulation}
           isEditing={Boolean(editingReg)}
           form={regForm}
           categories={regCategoriesList}
@@ -534,6 +543,7 @@ export default function App() {
           certificate={viewingCert}
           onSaveAttachment={() => handleSaveAttachment("certificate", viewingCert.id!)}
           onExportBundle={handleExportCertificateBundle}
+          exportingBundle={exportingBundle}
           annualReviewStatus={processedCertificates.find((item) => item.id === viewingCert.id)!.annualReviewStatus}
           annualReviewRecords={annualReviewRecords.filter((record) => record.certificate_id === viewingCert.id).sort((left, right) => right.scheduled_due_date.localeCompare(left.scheduled_due_date))}
           getStatus={getStatus}

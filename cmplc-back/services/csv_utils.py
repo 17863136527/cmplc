@@ -6,6 +6,9 @@ from datetime import date
 
 def csv_cell(value: str) -> str:
     text = value or ""
+    formula_candidate = re.sub(r"^[\s\x00-\x1f\x7f\ufeff]+", "", text)
+    if formula_candidate.startswith(("=", "+", "-", "@")) or re.match(r"^[\x00-\x1f\x7f]", text):
+        text = "'" + text
     if any(character in text for character in ",\"\r\n"):
         return '"' + text.replace('"', '""') + '"'
     return text

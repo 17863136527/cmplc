@@ -4,6 +4,7 @@ import type { AnnualReviewStatus } from "../domain/annualReview";
 import type { AnnualReviewRecord, Certificate } from "../types";
 import type { ConfirmDialogState } from "../components/ConfirmDialog";
 import type { ToastKind } from "../components/ToastViewport";
+import { formatLocalDate } from "../utils/date";
 
 export type AnnualReviewDraft = {
   scheduled_due_date: string;
@@ -18,11 +19,7 @@ type Options = {
   setConfirmBusy: (busy: boolean) => void;
 };
 
-const localToday = () => {
-  const now = new Date();
-  const offset = now.getTimezoneOffset() * 60000;
-  return new Date(now.getTime() - offset).toISOString().slice(0, 10);
-};
+const localToday = () => formatLocalDate(new Date());
 
 export function useAnnualReviewWorkflows({ fetchData, notify, setConfirmDialog, setConfirmBusy }: Options) {
   const [certificate, setCertificate] = useState<Certificate | null>(null);

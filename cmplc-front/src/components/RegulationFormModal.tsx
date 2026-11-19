@@ -1,6 +1,7 @@
 import type React from "react";
 import { Icons } from "../icons";
 import { REGULATION_REGIONS } from "../constants";
+import { useDraggableDialog } from "../hooks/useDraggableDialog";
 
 export type RegulationFormState = {
   title: string;
@@ -13,6 +14,7 @@ export type RegulationFormState = {
 };
 
 type RegulationFormModalProps = {
+  saving?: boolean;
   isEditing: boolean;
   form: RegulationFormState;
   categories: string[];
@@ -27,6 +29,7 @@ type RegulationFormModalProps = {
 };
 
 export function RegulationFormModal({
+  saving = false,
   isEditing,
   form,
   categories,
@@ -39,16 +42,18 @@ export function RegulationFormModal({
   onDragLeave,
   onDrop,
 }: RegulationFormModalProps) {
+  const { dialogProps, handleProps } = useDraggableDialog();
   return (
     <div className="modal-overlay">
-      <div className="modal-content" role="dialog" aria-modal="true" aria-label={isEditing ? "修改法规记录" : "收录新法规"}>
+      <div {...dialogProps} className="modal-content draggable-dialog" role="dialog" aria-modal="true" aria-label={isEditing ? "修改法规记录" : "收录新法规"}>
         <form onSubmit={onSubmit}>
-          <div className="modal-header">
+          <div className="modal-header dialog-drag-handle" {...handleProps}>
             <h2>{isEditing ? "修改法规记录" : "收录新法规条文"}</h2>
-            <button type="button" className="close-btn" onClick={onClose} aria-label="关闭法规表单" title="关闭">
+            <button type="button" className="close-btn" onClick={onClose} disabled={saving} aria-label="关闭法规表单" title="关闭">
               <Icons.Close />
             </button>
           </div>
+          <fieldset disabled={saving} style={{ border: 0, padding: 0, margin: 0, minWidth: 0, pointerEvents: saving ? "none" : undefined }}>
           <div className="modal-body">
             <div className="form-group">
               <label>法规标题 <span style={{ color: "var(--color-danger)" }}>*</span></label>
@@ -136,9 +141,10 @@ export function RegulationFormModal({
               )}
             </div>
           </div>
+          </fieldset>
           <div className="modal-footer">
-            <button type="button" className="btn btn-secondary" onClick={onClose}>取消</button>
-            <button type="submit" className="btn btn-primary">保存法规</button>
+            <button type="button" className="btn btn-secondary" onClick={onClose} disabled={saving}>取消</button>
+            <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? "正在保存…" : "保存法规"}</button>
           </div>
         </form>
       </div>

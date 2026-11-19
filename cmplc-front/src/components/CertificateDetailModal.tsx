@@ -1,8 +1,10 @@
 import { useAuth } from "../auth";
-import { isEmarkTireCertificateRecord, isWholeCertificateCategory } from "../domain/certificates";
+import { isEacCertificateType, isEmarkTireCertificateRecord, isWholeCertificate } from "../domain/certificates";
 import type { AnnualReviewStatus } from "../domain/annualReview";
 import { Icons } from "../icons";
-import type { AnnualReviewRecord, Certificate } from "../types";
+import type { AnnualReviewRecord, Certificate, CertificateBundleExportMode } from "../types";
+import { CertificateBundleExport } from "./CertificateBundleExport";
+import { useDraggableDialog } from "../hooks/useDraggableDialog";
 
 type CertificateStatusInfo = {
   status: string;
@@ -29,7 +31,8 @@ type CertificateDetailModalProps = {
   onClose: () => void;
   onEdit: (certificate: Certificate) => void;
   onExportRelations: (certificate: Certificate) => void;
-  onExportBundle: (certificate: Certificate) => void;
+  onExportBundle: (certificate: Certificate, mode: CertificateBundleExportMode) => void;
+  exportingBundle?: boolean;
   onSaveAttachment: () => void;
   onOpenFile: (filePath: string | null) => void;
   onSelectCertificate: (certificate: Certificate) => void;
@@ -50,6 +53,7 @@ export function CertificateDetailModal({
   onEdit,
   onExportRelations,
   onExportBundle,
+  exportingBundle = false,
   onSaveAttachment,
   onOpenFile,
   onSelectCertificate,
@@ -57,12 +61,14 @@ export function CertificateDetailModal({
   onEditAnnualReview,
   onDeleteAnnualReview,
 }: CertificateDetailModalProps) {
+  const { dialogProps, handleProps } = useDraggableDialog(certificate.id);
   const { canEdit } = useAuth();
   const status = getStatus(certificate);
   const linkedComponents = getLinkedComponentCertificates(certificate.id);
   const parentWholes = getParentWholeCertificates(certificate.id);
   const pairedTire = getPairedTireCertificate(certificate.id);
   const detailFields: CertificateDetailField[] = [
+    { label: "业务类型", value: certificate.business_type || "" },
     { label: "证书编号", value: certificate.number, mono: true },
     { label: "证书类型", value: certificate.type_name || "未记录" },
     { label: "整理分类", value: certificate.category },
@@ -71,6 +77,9 @@ export function CertificateDetailModal({
     { label: "发证日期", value: certificate.issue_date || "未记录", mono: true },
     { label: "有效期截止", value: certificate.expiry_date || "长期有效", mono: true },
   ];
+  if (isEacCertificateType({ kind: certificate.type_kind || "", name: certificate.type_name || "" })) {
+    detailFields.push({ label: "证书层级", value: isWholeCertificate(certificate) ? "整机证书" : "零部件证书" });
+  }
   if (certificate.manufacturer) detailFields.push({ label: "生产厂家", value: certificate.manufacturer });
   if (certificate.model_type) detailFields.push({ label: "型式(type)", value: certificate.model_type });
   if (certificate.model_variant) detailFields.push({ label: "变型(variant)", value: certificate.model_variant });
@@ -89,8 +98,8 @@ export function CertificateDetailModal({
 
   return (
     <div className="modal-overlay" onClick={onClose}>
-      <div className="modal-content" role="dialog" aria-modal="true" aria-label="证书详细资料" onClick={(e) => e.stopPropagation()}>
-        <div className="modal-header">
+      <div {...dialogProps} className="modal-content draggable-dialog" role="dialog" aria-modal="true" aria-label="证书详细资料" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-header dialog-drag-handle" {...handleProps}>
           <h2>证书详细资料</h2>
           <button className="close-btn" onClick={onClose} aria-label="关闭证书详情" title="关闭"><Icons.Close /></button>
         </div>
@@ -108,6 +117,16 @@ export function CertificateDetailModal({
               ))}
             </dl>
           </section>
+
+          {isWholeCertificate(certificate) && (
+            <CertificateBundleExport
+              key={certificate.id}
+              certificate={certificate}
+              components={linkedComponents}
+              busy={exportingBundle}
+              onExport={onExportBundle}
+            />
+          )}
 
           <section className="annual-review-detail-section">
             <div className="detail-section-heading">
@@ -178,7 +197,7 @@ export function CertificateDetailModal({
 
           <div style={{ borderTop: "1px solid var(--border-color)", paddingTop: "16px" }}>
             <h4 style={{ fontSize: "13px", color: "var(--text-secondary)", marginBottom: "8px" }}>证书关联关系</h4>
-            {isWholeCertificateCategory(certificate.category) && (
+            {isWholeCertificate(certificate) && (
               <details key={certificate.id} className="relation-summary">
                 <summary>关联证书（{linkedComponents.length}）</summary>
                 <div className="relation-detail-list">
@@ -199,7 +218,7 @@ export function CertificateDetailModal({
                 </div>
               </details>
             )}
-            {!isWholeCertificateCategory(certificate.category) && (
+            {!isWholeCertificate(certificate) && (
               <div className="relation-detail-list">
                 <div className="relation-detail-title">归属整机 / 整车证书</div>
                 {parentWholes.length === 0 ? (
@@ -250,12 +269,11 @@ export function CertificateDetailModal({
             </div>
           )}
         </div>
-        <div className="modal-footer">
+        <div className="modal-footer certificate-detail-footer">
           <button className="btn btn-secondary" onClick={onClose}>关闭</button>
           <button className="btn btn-secondary" onClick={() => onExportRelations(certificate)}>
             <Icons.Export /> 导出关系表
           </button>
-          {isWholeCertificateCategory(certificate.category) && <button className="btn btn-secondary" onClick={() => onExportBundle(certificate)}><Icons.Export /> 导出整套证书</button>}
           {canEdit && <button className="btn btn-primary" onClick={() => onEdit(certificate)}>编辑证书</button>}
         </div>
       </div>

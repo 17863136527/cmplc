@@ -6,7 +6,9 @@ import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ROPS_KIND_OPTIONS } from "../constants";
 import type { CertificateType } from "../types";
-import { CertificatesView } from "./CertificatesView";
+import { CertificatesView, type CertificateListItem } from "./CertificatesView";
+import { createCertificateForm, toCertificatePayload } from "../domain/certificateForm";
+import { getAnnualReviewStatus } from "../domain/annualReview";
 
 const certificateTypes: CertificateType[] = [
   { id: 1, name: "欧盟emark认证", kind: "emark", default_validity_months: null, reminder_days: 90, annual_review_enabled: false, annual_review_interval_months: 12, annual_review_reminder_days: 90 },
@@ -83,13 +85,18 @@ const staticProps = {
   renderResizableHeader: (label: string) => <th>{label}</th>,
 };
 
-function CertificateFilterHarness({ initialState = initialFilterState }: { initialState?: FilterState }) {
+function CertificateFilterHarness({ initialState = initialFilterState, rows = [], exportMode = false }: {
+  initialState?: FilterState; rows?: CertificateListItem[]; exportMode?: boolean;
+}) {
   const [filters, setFilters] = useState(initialState);
   const clearFilters = () => setFilters(initialFilterState);
   return (
     <CertificatesView
       {...staticProps}
       {...filters}
+      filteredCertificates={rows}
+      totalCertificates={rows.length}
+      isPackageExportMode={exportMode}
       onSearchQueryChange={(value) => setFilters((current) => ({ ...current, searchQuery: value }))}
       onSelectedTypeChange={(value) => setFilters((current) => ({
         ...current,
@@ -122,6 +129,19 @@ function CertificateFilterHarness({ initialState = initialFilterState }: { initi
 afterEach(cleanup);
 
 describe("CertificatesView certificate filters", () => {
+  it.each([false, true])("keeps business type first and legacy values blank with export mode %s", (exportMode) => {
+    const certificate = toCertificatePayload(createCertificateForm(), null, null);
+    const rows: CertificateListItem[] = [{
+      ...certificate, id: 11,
+      statusInfo: { status: "active", label: "长期有效", color: "success", daysLeft: null },
+      annualReviewStatus: getAnnualReviewStatus(certificate, undefined, []),
+    }];
+    render(<CertificateFilterHarness rows={rows} exportMode={exportMode} />);
+    const headers = screen.getAllByRole("columnheader");
+    expect(headers[0].textContent).toBe("业务类型");
+    expect(headers[1].textContent).toBe(exportMode ? "" : "证书名称");
+    expect(screen.getAllByRole("cell")[0].textContent).toBe("");
+  });
   it("shows only certificate type and platform when no type is selected", () => {
     render(<CertificateFilterHarness />);
 

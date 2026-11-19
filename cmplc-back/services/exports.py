@@ -8,9 +8,10 @@ from sqlalchemy.orm import selectinload
 
 from models.entities import Certificate, CertificateLink, TirePairing
 from services.csv_utils import csv_row, csv_bytes, sanitize_stem
-from services.records import WHOLE_CATEGORIES
+from services.classification import is_whole_certificate
 from services.csv_utils import expiry_status
 from services.storage import storage
+from services.attachments import require_attachment
 
 
 def _join(items: list[str]) -> str:
@@ -29,7 +30,7 @@ async def relation_csv(session: AsyncSession, certificate_id: int) -> tuple[str,
     lines = [
         csv_row(["关系方向", "整机/整车证书名称", "整机/整车证书编号", "零部件证书名称", "零部件证书编号", "零部件类型", "厂家", "平台", "附件文件名"])
     ]
-    if selected.category in WHOLE_CATEGORIES:
+    if is_whole_certificate(selected):
         pairs = [
             (selected, certificates.get(link.component_certificate_id), "下属零部件")
             for link in links
@@ -78,11 +79,14 @@ async def ledger_csv(session: AsyncSession, certificate_ids: list[int]) -> tuple
         for item in await session.scalars(select(Certificate).options(selectinload(Certificate.certificate_type)))
     }
     links = list(await session.scalars(select(CertificateLink)))
-    pairings = {item.tire_certificate_id: item.paired_tire_certificate_id for item in await session.scalars(select(TirePairing))}
+    pairings = {}
+    for pairing in await session.scalars(select(TirePairing)):
+        pairings[pairing.tire_certificate_id] = pairing.paired_tire_certificate_id
+        pairings[pairing.paired_tire_certificate_id] = pairing.tire_certificate_id
     lines = [
         csv_row(
             [
-                "证书名称", "证书编号", "证书类型", "整理分类", "平台", "厂家", "型式(type)", "变型(variant)",
+                "业务类型", "证书名称", "证书编号", "证书类型", "整理分类", "证书层级", "平台", "厂家", "型式(type)", "变型(variant)",
                 "ROPS种类", "零部件类型", "零部件细分", "轮胎代号", "轮胎层级", "配对轮胎", "配对轮胎编号",
                 "发证日期", "有效期截止", "到期状态", "剩余天数", "附件文件名", "上级整机/整车证书",
                 "上级整机/整车编号", "下属零部件数量", "下属零部件证书", "备注",
@@ -98,10 +102,12 @@ async def ledger_csv(session: AsyncSession, certificate_ids: list[int]) -> tuple
         lines.append(
             csv_row(
                 [
+                    certificate.business_type or "",
                     certificate.name,
                     certificate.number,
                     certificate.certificate_type.name if certificate.certificate_type else "",
                     certificate.category,
+                    "整机证书" if is_whole_certificate(certificate) else "零部件证书",
                     certificate.platform or "",
                     certificate.manufacturer or "",
                     certificate.model_type or "",
@@ -131,18 +137,20 @@ async def ledger_csv(session: AsyncSession, certificate_ids: list[int]) -> tuple
 
 
 def _bundle_file_name(certificate: Certificate) -> str:
-    original = certificate.file_name or "附件"
+    original = sanitize_stem(certificate.file_name or "附件")
     stem = original.rsplit(".", 1)[0]
     suffix = f".{original.rsplit('.', 1)[1]}" if "." in original else ""
     return f"{certificate.id}_{sanitize_stem(stem)}{suffix.lower()}"
 
 
-async def certificate_bundle(session: AsyncSession, certificate_id: int) -> tuple[str, bytes, dict]:
-    certificates = list(await session.scalars(select(Certificate).options(selectinload(Certificate.certificate_type))))
+async def certificate_bundle(session: AsyncSession, certificate_id: int, *, include_files: bool = True) -> tuple[str, bytes, dict]:
+    certificates = list(await session.scalars(
+        select(Certificate).options(selectinload(Certificate.certificate_type)).order_by(Certificate.sort_order, Certificate.id)
+    ))
     whole = next((item for item in certificates if item.id == certificate_id), None)
     if whole is None:
         raise ValueError("整机证书不存在。")
-    if whole.category not in WHOLE_CATEGORIES:
+    if not is_whole_certificate(whole):
         raise ValueError("请选择整机或整车证书导出整套资料。")
     child_ids = {
         link.component_certificate_id
@@ -152,7 +160,56 @@ async def certificate_bundle(session: AsyncSession, certificate_id: int) -> tupl
     buffer = io.BytesIO()
     missing = []
     exported = 0
-    lines = [csv_row(["层级", "名称", "编号", "证书类型", "平台", "厂家", "型式", "变型", "发证日期", "失效日期", "附件相对路径", "附件情况"])]
+    lines = [csv_row([
+        "序号", "业务类型", "层级", "名称", "编号", "证书类型", "整理分类", "零部件类型", "零部件细分", "平台", "厂家",
+        "型式", "变型", "ROPS种类", "轮胎代号", "轮胎层级", "发证日期", "失效日期", "原附件文件名",
+        "附件相对路径", "附件情况", "整机名称", "整机证书编号", "备注",
+    ])]
+
+    def append_row(index: int, certificate: Certificate, entry_path: str, status: str) -> None:
+        lines.append(csv_row([
+            str(index + 1),
+            certificate.business_type or "",
+            "整机总证书" if index == 0 else "零部件分项证书",
+            certificate.name,
+            certificate.number,
+            certificate.certificate_type.name if certificate.certificate_type else "",
+            certificate.category,
+            certificate.component_type or "",
+            certificate.component_detail or "",
+            certificate.platform or "",
+            certificate.manufacturer or "",
+            certificate.model_type or "",
+            certificate.model_variant or "",
+            certificate.rops_kind or "",
+            certificate.tire_code or "",
+            certificate.tire_ply_rating or "",
+            certificate.issue_date or "",
+            certificate.expiry_date or "",
+            certificate.file_name or "",
+            entry_path,
+            status,
+            whole.name,
+            whole.number,
+            certificate.notes or "",
+        ]))
+
+    timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
+    report = {
+        "package_path": "",
+        "export_mode": "files" if include_files else "list",
+        "certificates_exported": len(records),
+        "certificates_without_attachments": sum(not item.file_path for item in records),
+        "attachments_exported": 0,
+        "missing_attachments": missing,
+    }
+    if not include_files:
+        for index, certificate in enumerate(records):
+            append_row(index, certificate, "", "已登记（未核验文件）" if certificate.file_path else "未上传")
+        filename = f"{sanitize_stem(whole.name)}_整套证书清单_{timestamp}.csv"
+        report["package_path"] = filename
+        return filename, csv_bytes(lines), report
+
     with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
         for index, certificate in enumerate(records):
             folder = "整机证书" if index == 0 else "关联证书"
@@ -160,6 +217,7 @@ async def certificate_bundle(session: AsyncSession, certificate_id: int) -> tupl
             status = "无附件"
             if certificate.file_path:
                 try:
+                    await require_attachment(session, certificate.file_path)
                     data = storage.get(certificate.file_path)
                 except FileNotFoundError:
                     status = "附件缺失"
@@ -169,30 +227,9 @@ async def certificate_bundle(session: AsyncSession, certificate_id: int) -> tupl
                     archive.writestr(entry_path, data)
                     exported += 1
                     status = "已包含"
-            lines.append(
-                csv_row(
-                    [
-                        "整机" if index == 0 else "关联",
-                        certificate.name,
-                        certificate.number,
-                        certificate.certificate_type.name if certificate.certificate_type else "",
-                        certificate.platform or "",
-                        certificate.manufacturer or "",
-                        certificate.model_type or "",
-                        certificate.model_variant or "",
-                        certificate.issue_date or "",
-                        certificate.expiry_date or "",
-                        entry_path,
-                        status,
-                    ]
-                )
-            )
+            append_row(index, certificate, entry_path, status)
         archive.writestr("证书清单.csv", csv_bytes(lines))
-    filename = f"{sanitize_stem(whole.name)}_整套证书_{datetime.now().strftime('%Y%m%d_%H%M%S')}.zip"
-    report = {
-        "package_path": filename,
-        "certificates_exported": len(records),
-        "attachments_exported": exported,
-        "missing_attachments": missing,
-    }
+    filename = f"{sanitize_stem(whole.name)}_整套证书_{timestamp}.zip"
+    report["package_path"] = filename
+    report["attachments_exported"] = exported
     return filename, buffer.getvalue(), report

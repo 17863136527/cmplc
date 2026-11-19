@@ -7,8 +7,12 @@ from sqlalchemy.orm import selectinload
 from models.entities import AnnualReviewRecord, Certificate, CertificateLink, CertificateType, Regulation, TirePairing
 from services.numbers import normalize_certificate_number, similarity_key
 from services.storage import storage
+from services.attachments import require_attachment
+from services.pairings import lock_pairings
+from services.classification import (
+    EAC_TYPE, WHOLE_CATEGORIES, classification_payload, is_whole_certificate, remember_eac_category,
+)
 
-WHOLE_CATEGORIES = {"整机证书", "整车证书", "整车认证"}
 # 内置类型的稳定标记：名称可改，kind 不可改
 EMARK_KIND = "emark"
 ROPS_KIND = "rops"
@@ -25,12 +29,14 @@ def canonical_type_name(name: str) -> str:
 
 
 def infer_type_kind(name: str, explicit_kind: str | None = None) -> str:
-    if explicit_kind in {EMARK_KIND, ROPS_KIND}:
+    if explicit_kind in {EMARK_KIND, ROPS_KIND, "eac"}:
         return explicit_kind
     if name in {EMARK_TYPE, *EMARK_NAME_VARIANTS}:
         return EMARK_KIND
     if name == ROPS_TYPE:
         return ROPS_KIND
+    if name == EAC_TYPE:
+        return "eac"
     return ""
 
 
@@ -62,6 +68,8 @@ def certificate_dict(item: Certificate) -> dict:
         "type_name": item.certificate_type.name if item.certificate_type else None,
         "type_kind": item.certificate_type.kind if item.certificate_type else "",
         "category": item.category,
+        "business_type": item.business_type,
+        "certificate_role": item.certificate_role,
         "issue_date": item.issue_date,
         "expiry_date": item.expiry_date,
         "annual_review_policy": item.annual_review_policy or "inherit",
@@ -150,6 +158,10 @@ def apply_certificate(item: Certificate, payload: dict) -> None:
         raise RecordError("证书编号无效。")
     item.type_id = payload["type_id"]
     item.category = payload["category"]
+    if "business_type" in payload:
+        item.business_type = payload["business_type"]
+    if "certificate_role" in payload:
+        item.certificate_role = payload["certificate_role"]
     item.issue_date = payload.get("issue_date")
     item.expiry_date = payload.get("expiry_date")
     item.annual_review_policy = payload.get("annual_review_policy") or "inherit"
@@ -187,6 +199,7 @@ async def file_still_used(session: AsyncSession, key: str | None, *, skip_certif
 
 
 async def release_file(session: AsyncSession, key: str | None, **skip) -> None:
+    await require_attachment(session, key)
     if key and not await file_still_used(session, key, **skip):
         storage.delete(key)
 
@@ -291,11 +304,13 @@ async def save_type(session: AsyncSession, payload: dict, item: CertificateType 
         raise RecordError("证书类型名称已存在。")
     target = item or CertificateType()
     target.name = name
-    if "kind" in payload and payload["kind"] not in {"", EMARK_KIND, ROPS_KIND}:
+    if "kind" in payload and payload["kind"] not in {"", EMARK_KIND, ROPS_KIND, "eac"}:
         raise RecordError("证书类型标记无效。")
     if payload.get("kind"):
         # 前端不传 kind 时保留原标记，避免改名后丢失 e-mark/ROPS 识别
         target.kind = payload["kind"]
+    elif item is None:
+        target.kind = infer_type_kind(name)
     target.default_validity_months = payload.get("default_validity_months")
     target.reminder_days = payload.get("reminder_days") if payload.get("reminder_days") is not None else 90
     target.annual_review_enabled = bool(payload.get("annual_review_enabled"))
@@ -316,15 +331,23 @@ async def delete_type(session: AsyncSession, type_id: int) -> None:
 
 async def save_certificate(session: AsyncSession, payload: dict, item: Certificate | None = None) -> Certificate:
     certificate_type = await get_type(session, int(payload["type_id"]))
+    payload = classification_payload(payload, certificate_type, creating=item is None, existing=item)
     validate_certificate(payload, certificate_type, item is None)
+    await require_attachment(session, payload.get("file_path"))
     previous_file = item.file_path if item else None
+    previous_whole = is_whole_certificate(item) if item else None
     target = item or Certificate()
     apply_certificate(target, payload)
+    target.certificate_type = certificate_type
     duplicate = await session.scalar(select(Certificate).where(Certificate.normalized_number == target.normalized_number))
     if duplicate is not None and (item is None or duplicate.id != item.id):
         raise RecordError(f"证书编号已存在：{duplicate.number}")
     session.add(target)
     await session.flush()
+    await remember_eac_category(session, target, certificate_type)
+    if previous_whole is not None and previous_whole != is_whole_certificate(target):
+        invalid_direction = CertificateLink.component_certificate_id if is_whole_certificate(target) else CertificateLink.whole_certificate_id
+        await session.execute(delete(CertificateLink).where(invalid_direction == target.id))
     if previous_file and previous_file != target.file_path:
         await release_file(session, previous_file, skip_certificate_id=target.id)
     return target
@@ -342,6 +365,7 @@ async def save_regulation(session: AsyncSession, payload: dict, item: Regulation
     title = (payload.get("title") or "").strip()
     if not title:
         raise RecordError("请填写法规标题")
+    await require_attachment(session, payload.get("file_path"))
     previous_file = item.file_path if item else None
     target = item or Regulation()
     target.title = title
@@ -369,29 +393,39 @@ async def delete_regulation(session: AsyncSession, regulation_id: int) -> None:
     await release_file(session, file_path)
 
 
+def validate_link_categories(whole: Certificate, component: Certificate) -> None:
+    if whole.id == component.id or not is_whole_certificate(whole) or is_whole_certificate(component):
+        raise RecordError("关联必须从整机/整车证书指向非整机/整车证书。")
+
+
 async def replace_child_links(session: AsyncSession, whole_id: int, component_ids: list[int]) -> None:
-    await get_certificate(session, whole_id)
+    whole = await get_certificate(session, whole_id)
+    if not is_whole_certificate(whole):
+        raise RecordError("只有整机/整车证书可以设置下属证书。")
     await session.execute(delete(CertificateLink).where(CertificateLink.whole_certificate_id == whole_id))
     for component_id in dict.fromkeys(component_ids):
         if component_id == whole_id:
             raise RecordError("证书不能关联自己。")
-        await get_certificate(session, component_id)
+        validate_link_categories(whole, await get_certificate(session, component_id))
         session.add(CertificateLink(whole_certificate_id=whole_id, component_certificate_id=component_id))
     await session.flush()
 
 
 async def replace_parent_links(session: AsyncSession, component_id: int, whole_ids: list[int]) -> None:
-    await get_certificate(session, component_id)
+    component = await get_certificate(session, component_id)
+    if is_whole_certificate(component):
+        raise RecordError("整机/整车证书不能设置上级整机。")
     await session.execute(delete(CertificateLink).where(CertificateLink.component_certificate_id == component_id))
     for whole_id in dict.fromkeys(whole_ids):
         if whole_id == component_id:
             raise RecordError("证书不能关联自己。")
-        await get_certificate(session, whole_id)
+        validate_link_categories(await get_certificate(session, whole_id), component)
         session.add(CertificateLink(whole_certificate_id=whole_id, component_certificate_id=component_id))
     await session.flush()
 
 
 async def set_tire_pairing(session: AsyncSession, tire_id: int, paired_id: int | None) -> None:
+    await lock_pairings(session)
     await get_certificate(session, tire_id)
     if paired_id is not None:
         if paired_id == tire_id:

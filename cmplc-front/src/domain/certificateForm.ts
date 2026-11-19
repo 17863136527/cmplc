@@ -1,11 +1,15 @@
-import type { AnnualReviewPolicy, Certificate, CertificateType } from "../types";
-import { isEmarkCertificateType, isRopsCertificateType, isWholeCertificateCategory, resolveCertificateCategoryForType } from "./certificates";
+import type { AnnualReviewPolicy, BusinessType, Certificate, CertificateRole, CertificateType } from "../types";
+import { isEacCertificateType, isEmarkCertificateType, isRopsCertificateType, isWholeCertificateCategory, resolveCertificateCategoryForType } from "./certificates";
+import { addMonthsClamped } from "./annualReview";
+import { formatLocalDate } from "../utils/date";
 
 export type CertificateFormState = {
   name: string;
   number: string;
   type_id: string;
   category: string;
+  business_type: BusinessType | "";
+  certificate_role: CertificateRole | "";
   issue_date: string;
   expiry_date: string;
   is_perpetual: boolean;
@@ -39,6 +43,11 @@ export const createCertificateForm = (
   number: certificate?.number ?? "",
   type_id: certificate?.type_id.toString() ?? "",
   category: certificate?.category ?? "整车认证",
+  business_type: certificate?.business_type ?? "",
+  certificate_role: certificate?.certificate_role ?? (
+    certificate && isEacCertificateType({ kind: certificate.type_kind || "", name: certificate.type_name || "" })
+      ? (isWholeCertificateCategory(certificate.category) ? "whole" : "component") : ""
+  ),
   issue_date: certificate?.issue_date ?? "",
   expiry_date: certificate?.expiry_date ?? "",
   is_perpetual: certificate?.expiry_date === null,
@@ -75,23 +84,32 @@ export const applyCertificateTypeChange = (
   const type = certificateTypes.find((item) => item.id === Number(typeId));
   const isEmark = isEmarkCertificateType(type);
   const isRops = isRopsCertificateType(type);
+  const isEac = isEacCertificateType(type);
+  const wasEac = isEacCertificateType(certificateTypes.find((item) => item.id === Number(form.type_id)));
   const isPerpetual = type?.default_validity_months === null;
 
   // 编辑已有记录时只换类型，不动分类、日期和已填写的专属字段，避免历史数据被静默清空
   if (isEditing) {
-    return { ...form, type_id: typeId };
+    return {
+      ...form,
+      type_id: typeId,
+      certificate_role: isEac && !form.certificate_role
+        ? (isWholeCertificateCategory(form.category) ? "whole" : "component")
+        : form.certificate_role,
+    };
   }
 
-  const expiryDate = new Date(now);
-  expiryDate.setMonth(expiryDate.getMonth() + (type?.default_validity_months ?? 0));
-  const category = resolveCertificateCategoryForType(form.category, isEmark);
+  const issueDate = formatLocalDate(now);
+  const expiryDate = addMonthsClamped(issueDate, type?.default_validity_months ?? 0);
+  const category = isEac ? "" : resolveCertificateCategoryForType(wasEac ? "整车认证" : form.category, isEmark);
 
   return {
     ...form,
     type_id: typeId,
     category,
-    issue_date: now.toISOString().slice(0, 10),
-    expiry_date: isPerpetual ? "" : expiryDate.toISOString().slice(0, 10),
+    certificate_role: "",
+    issue_date: issueDate,
+    expiry_date: isPerpetual ? "" : expiryDate ?? "",
     is_perpetual: isPerpetual,
     component_type: "",
     component_detail: "",
@@ -117,6 +135,8 @@ export const toCertificatePayload = (
   number: form.number.trim(),
   type_id: Number(form.type_id),
   category: form.category,
+  business_type: form.business_type || null,
+  certificate_role: form.certificate_role || null,
   issue_date: form.issue_date || null,
   expiry_date: form.is_perpetual ? null : form.expiry_date || null,
   annual_review_policy: form.annual_review_policy,

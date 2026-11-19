@@ -4,6 +4,7 @@ import type {
   Certificate,
   CertificateType,
 } from "../types";
+import { formatLocalDate as formatDate } from "../utils/date";
 
 export type AnnualReviewStatus = {
   kind: AnnualReviewStatusKind;
@@ -15,13 +16,6 @@ export type AnnualReviewStatus = {
   intervalMonths: number | null;
   reminderDays: number | null;
   source: "type" | "custom" | "disabled";
-};
-
-const formatDate = (date: Date) => {
-  const year = date.getFullYear().toString().padStart(4, "0");
-  const month = (date.getMonth() + 1).toString().padStart(2, "0");
-  const day = date.getDate().toString().padStart(2, "0");
-  return `${year}-${month}-${day}`;
 };
 
 const parseDate = (value: string) => {

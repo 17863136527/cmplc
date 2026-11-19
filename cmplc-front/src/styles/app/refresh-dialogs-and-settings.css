@@ -39,6 +39,75 @@
   background: var(--bg-surface-elevated);
 }
 
+.draggable-dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(var(--dialog-available-width, calc(100vw - 24px)), 100%);
+  max-height: var(--dialog-available-height, calc(100dvh - 24px));
+  min-height: 0;
+  animation: none;
+}
+
+.draggable-dialog > form,
+.draggable-dialog form > fieldset {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.draggable-dialog .modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overscroll-behavior: contain;
+}
+
+.draggable-dialog .modal-header,
+.draggable-dialog .modal-footer {
+  flex-shrink: 0;
+}
+
+.dialog-drag-handle {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.dialog-drag-handle:active {
+  cursor: grabbing;
+}
+
+.confirm-dialog.draggable-dialog {
+  max-width: 440px;
+  overflow-y: auto;
+  animation: none;
+}
+
+.confirm-dialog-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 12px;
+  flex-shrink: 0;
+  position: sticky;
+  top: -22px;
+  background: var(--bg-surface);
+  z-index: 1;
+}
+
+.field-hint {
+  display: block;
+  margin-top: 6px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+@media (max-width: 560px) {
+  .draggable-dialog .form-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .confirm-dialog {
   width: min(440px, calc(100vw - 32px));
   padding: 22px;

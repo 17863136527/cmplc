@@ -155,6 +155,7 @@ export function CertificatesView({
   const getEffectiveColumnWidth = (columnKey: string) =>
     Math.max(getColumnWidth("certificates", columnKey), columnMinimums[columnKey] ?? 0);
   const visibleColumnKeys = [
+    "businessType",
     ...(isPackageExportMode ? ["select"] : []),
     "name",
     "number",
@@ -309,6 +310,7 @@ export function CertificatesView({
         <div className="table-wrapper">
           <table className="custom-table" style={{ width: tableWidth }}>
             <colgroup>
+              <col style={{ width: getEffectiveColumnWidth("businessType") }} />
               {isPackageExportMode && <col style={{ width: getEffectiveColumnWidth("select") }} />}
               <col style={{ width: getEffectiveColumnWidth("name") }} />
               <col style={{ width: getEffectiveColumnWidth("number") }} />
@@ -323,6 +325,7 @@ export function CertificatesView({
             </colgroup>
             <thead>
               <tr>
+                {renderResizableHeader("业务类型", "certificates", "businessType", { min: columnMinimums.businessType, max: 1200 })}
                 {isPackageExportMode && (
                   <th className="export-select-col">
                     <input
@@ -359,6 +362,7 @@ export function CertificatesView({
                     onClick={(event) => onCertificateRowClick(event, certificate)}
                     className={`draggable-row ${draggedCertIndex === index ? "dragging-item" : ""} ${dragOverCertIndex === index ? "drag-over-item" : ""}`}
                   >
+                    <td className="col-nowrap"><span className="table-cell-text">{certificate.business_type || ""}</span></td>
                     {isPackageExportMode && (
                       <td
                         className="col-nowrap export-select-cell"

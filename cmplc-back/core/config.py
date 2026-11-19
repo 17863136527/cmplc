@@ -61,6 +61,12 @@ class Settings(BaseSettings):
     MINIO_SECURE: bool = False
     LOCAL_STORAGE_DIR: str = "./storage"
 
+    PACKAGE_MAX_UPLOAD_BYTES: int = Field(default=100 * 1024 * 1024, gt=0)
+    PACKAGE_MAX_MANIFEST_BYTES: int = Field(default=2 * 1024 * 1024, gt=0)
+    PACKAGE_MAX_ENTRIES: int = Field(default=1000, gt=0)
+    PACKAGE_MAX_ENTRY_BYTES: int = Field(default=64 * 1024 * 1024, gt=0)
+    PACKAGE_MAX_EXPANDED_BYTES: int = Field(default=256 * 1024 * 1024, gt=0)
+
     CORS_ORIGINS: str = "http://localhost:5177,http://127.0.0.1:5177"
     DEV_BYPASS_AUTH: bool = False
     DEV_BYPASS_ROLE: str = "admin"

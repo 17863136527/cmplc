@@ -26,6 +26,7 @@ from models.entities import (
     TirePairing,
 )
 from services.numbers import normalize_certificate_number
+from services.pairings import import_pairings
 
 MANUFACTURER_LOVOL = "潍柴雷沃智慧农业科技股份有限公司"
 MANUFACTURER_WEICHAI = "潍柴动力股份有限公司"
@@ -203,11 +204,8 @@ async def seed(keep_existing: bool) -> None:
                 ))
 
         # 轮胎配对
-        for tire_a, tire_b in PAIRINGS:
-            session.add(TirePairing(
-                tire_certificate_id=cert_ids[tire_a],
-                paired_tire_certificate_id=cert_ids[tire_b],
-            ))
+        for message in await import_pairings(session, [(cert_ids[left], cert_ids[right]) for left, right in PAIRINGS]):
+            print(message)
 
         # 年审记录
         for number, rows in REVIEWS:

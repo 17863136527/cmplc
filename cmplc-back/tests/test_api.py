@@ -25,6 +25,7 @@ def test_reader_cannot_write_and_admin_can_create():
                 "number": "E-001",
                 "type_id": emark["id"],
                 "category": "整机证书",
+                "business_type": "拖拉机",
                 "issue_date": "2024-01-31",
                 "expiry_date": None,
                 "annual_review_policy": "inherit",

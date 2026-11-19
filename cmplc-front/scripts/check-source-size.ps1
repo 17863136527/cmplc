@@ -12,7 +12,12 @@ $sourceRoots = @(
 )
 $extensions = @(".ts", ".tsx", ".rs", ".css")
 
-$oversizedFiles = Get-ChildItem -LiteralPath $sourceRoots -Recurse -File |
+$existingSourceRoots = @($sourceRoots | Where-Object { Test-Path -LiteralPath $_ -PathType Container })
+if ($existingSourceRoots.Count -eq 0) {
+    throw "No source directory found."
+}
+
+$oversizedFiles = Get-ChildItem -LiteralPath $existingSourceRoots -Recurse -File |
     Where-Object { $extensions -contains $_.Extension } |
     ForEach-Object {
         $lineCount = (Get-Content -LiteralPath $_.FullName -Encoding utf8).Count

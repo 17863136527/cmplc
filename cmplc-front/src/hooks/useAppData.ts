@@ -6,17 +6,19 @@ export function useAppData() {
   const [certificates, setCertificates] = useState<Certificate[]>([]);
   const [regulations, setRegulations] = useState<Regulation[]>([]);
   const [certificateTypes, setCertificateTypes] = useState<CertificateType[]>([]);
+  const [eacCategoryTags, setEacCategoryTags] = useState<string[]>([]);
   const [certificateLinks, setCertificateLinks] = useState<CertificateLink[]>([]);
   const [tirePairings, setTirePairings] = useState<TirePairing[]>([]);
   const [annualReviewRecords, setAnnualReviewRecords] = useState<AnnualReviewRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const fetchData = useCallback(async () => {
+  const fetchData = useCallback(async (propagateError = false) => {
     setLoading(true);
     try {
       const types = await api.getCertificateTypes();
       setCertificateTypes(types);
+      setEacCategoryTags(await api.getEacCategoryTags());
 
       const certs = await api.getCertificates();
       setCertificates(certs);
@@ -37,6 +39,7 @@ export function useAppData() {
     } catch (e) {
       console.error(e);
       setErrorMsg("数据加载失败：" + String(e));
+      if (propagateError) throw e;
     } finally {
       setLoading(false);
     }
@@ -56,6 +59,8 @@ export function useAppData() {
     certificates,
     regulations,
     certificateTypes,
+    eacCategoryTags,
+    setEacCategoryTags,
     certificateLinks,
     tirePairings,
     annualReviewRecords,

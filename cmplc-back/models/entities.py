@@ -11,7 +11,7 @@ class CertificateType(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     name: Mapped[str] = mapped_column(String(128), unique=True, nullable=False)
-    # 稳定业务标记，不随名称修改：""=普通类型，"emark"=欧盟emark，"rops"=ROPS OECD
+    # 稳定业务标记，不随名称修改，eac 对应俄罗斯 CU/EAC
     kind: Mapped[str] = mapped_column(String(32), nullable=False, default="")
     default_validity_months: Mapped[int | None] = mapped_column(Integer, nullable=True)
     reminder_days: Mapped[int] = mapped_column(Integer, nullable=False, default=90)
@@ -32,6 +32,8 @@ class Certificate(Base):
     normalized_number: Mapped[str] = mapped_column(String(255), nullable=False, default="", index=True)
     type_id: Mapped[int] = mapped_column(ForeignKey("certificate_types.id"), nullable=False)
     category: Mapped[str] = mapped_column(String(64), nullable=False)
+    business_type: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    certificate_role: Mapped[str | None] = mapped_column(String(16), nullable=True)
     issue_date: Mapped[str | None] = mapped_column(String(16), nullable=True)
     expiry_date: Mapped[str | None] = mapped_column(String(16), nullable=True)
     annual_review_policy: Mapped[str] = mapped_column(String(16), nullable=False, default="inherit")
@@ -46,7 +48,7 @@ class Certificate(Base):
     component_type: Mapped[str | None] = mapped_column(String(128), nullable=True)
     component_detail: Mapped[str | None] = mapped_column(String(128), nullable=True)
     model_type: Mapped[str | None] = mapped_column(String(128), nullable=True)
-    model_variant: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    model_variant: Mapped[str | None] = mapped_column(String(512), nullable=True)
     rops_kind: Mapped[str | None] = mapped_column(String(128), nullable=True)
     tire_code: Mapped[str | None] = mapped_column(String(128), nullable=True)
     tire_ply_rating: Mapped[str | None] = mapped_column(String(64), nullable=True)
@@ -105,3 +107,23 @@ class AnnualReviewRecord(Base):
     completed_date: Mapped[str] = mapped_column(String(16), nullable=False)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, server_default=func.now())
+
+
+class Attachment(Base):
+    __tablename__ = "attachments"
+
+    key: Mapped[str] = mapped_column(String(512), primary_key=True)
+
+
+class EacCategoryTag(Base):
+    __tablename__ = "eac_category_tags"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    label: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+
+
+class TirePairingLock(Base):
+    __tablename__ = "tire_pairing_lock"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    version: Mapped[int] = mapped_column(Integer, nullable=False, default=0)

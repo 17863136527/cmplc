@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useState, type Dispatch, type FormEvent, type SetStateAction } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type FormEvent, type SetStateAction } from "react";
 import { api } from "../api";
 import type { Certificate, CertificateLink, CertificateNumberConflictGroup, CertificateType, Regulation, TirePairing } from "../types";
 import { applyCertificateTypeChange, createCertificateForm, toCertificatePayload, type CertificateFormState } from "../domain/certificateForm";
-import { isEmarkCertificateType, isRopsCertificateType, isWholeCertificateCategory } from "../domain/certificates";
+import { createTirePairingMap, isEacCertificateType, isEmarkCertificateType, isRopsCertificateType, isWholeCertificate } from "../domain/certificates";
 import type { RegulationFormState } from "../components/RegulationFormModal";
 import type { CertificateTypeFormState } from "../components/CertificateTypeModal";
 import type { ConfirmDialogState } from "../components/ConfirmDialog";
@@ -20,6 +20,7 @@ type RecordWorkflowOptions = {
   notify: Notify;
   setConfirmDialog: Dispatch<SetStateAction<ConfirmDialogState | null>>;
   setConfirmBusy: Dispatch<SetStateAction<boolean>>;
+  onEacCategorySaved?: (label: string) => void;
 };
 
 const emptyRegulationForm = (): RegulationFormState => ({
@@ -52,6 +53,7 @@ export function useRecordWorkflows({
   notify,
   setConfirmDialog,
   setConfirmBusy,
+  onEacCategorySaved,
 }: RecordWorkflowOptions) {
   const [showAddCert, setShowAddCert] = useState(false);
   const [showAddReg, setShowAddReg] = useState(false);
@@ -65,6 +67,14 @@ export function useRecordWorkflows({
   const [regForm, setRegForm] = useState<RegulationFormState>(() => emptyRegulationForm());
   const [typeForm, setTypeForm] = useState<CertificateTypeFormState>(() => emptyTypeForm());
   const [numberConflicts, setNumberConflicts] = useState<CertificateNumberConflictGroup[]>([]);
+  const [savingCertificate, setSavingCertificate] = useState(false);
+  const [savingRegulation, setSavingRegulation] = useState(false);
+  const certificateSaveLock = useRef(false);
+  const regulationSaveLock = useRef(false);
+  const savedCertificate = useRef<Certificate | null>(null);
+  const savedLinks = useRef<string | null>(null);
+  const savedPairing = useRef<string | null>(null);
+  const pairedIds = useMemo(() => createTirePairingMap(tirePairings), [tirePairings]);
 
   const selectedCertificateType = certificateTypes.find((item) => item.id === Number(certForm.type_id));
   const isEmark = isEmarkCertificateType(selectedCertificateType);
@@ -86,7 +96,7 @@ export function useRecordWorkflows({
 
   const getPairedTireCertificate = (certificateId?: number) => {
     if (typeof certificateId !== "number") return null;
-    const pairedId = tirePairings.find((item) => item.tire_certificate_id === certificateId)?.paired_tire_certificate_id;
+    const pairedId = pairedIds.get(certificateId);
     return certificates.find((item) => item.id === pairedId) || null;
   };
   const getLinkedComponentCertificates = (certificateId?: number) => typeof certificateId === "number"
@@ -98,91 +108,139 @@ export function useRecordWorkflows({
 
   const handleSaveCertificate = async (event?: FormEvent, skipNumberCheck = false) => {
     event?.preventDefault();
-    if (!certForm.name.trim() || !certForm.number.trim() || !certForm.type_id) {
-      notify("warning", "请完善证书信息", "证书名称、编号和证书类型均为必填项。");
-      return;
-    }
-    if (isCreatingCertificate && isEmarkWholeCertificate && (!certForm.model_type.trim() || !certForm.model_variant.trim())) {
-      notify("warning", "请完善整机信息", "欧盟 emark 整机证书需要填写型式(type)和变型(variant)。");
-      return;
-    }
-    if (isCreatingCertificate && isRops && !certForm.rops_kind.trim()) {
-      notify("warning", "请选择 ROPS 种类");
-      return;
-    }
-    if (isCreatingCertificate && isEmarkTireCertificate && (!certForm.tire_code.trim() || !certForm.tire_ply_rating.trim())) {
-      notify("warning", "请完善轮胎信息", "轮胎代号和层级均为必填项。");
-      return;
-    }
-    if (isCreatingCertificate && isEmarkRopsComponentCertificate && !certForm.component_detail.trim()) {
-      notify("warning", "请选择 ROPS 零部件种类");
-      return;
-    }
-    if (isCreatingCertificate && isEmarkGlassCertificate && !certForm.component_detail.trim()) {
-      notify("warning", "请选择玻璃类型");
-      return;
-    }
-    if (!skipNumberCheck) {
-      try {
-        const numberCheck = await api.checkCertificateNumber(certForm.number, editingCert?.id ?? null);
-        if (numberCheck.exact_matches.length > 0) {
-          const existing = numberCheck.exact_matches[0];
-          notify("warning", "证书编号已存在", `已有记录：${existing.number} / ${existing.name}`);
-          return;
-        }
-        if (numberCheck.similar_candidates.length > 0) {
-          setConfirmDialog({
-            title: "发现格式相近的证书编号",
-            description: "仅分隔符不同的编号可能表示同一证书。确认后仍会保存当前记录。",
-            confirmLabel: "仍然保存",
-            candidates: numberCheck.similar_candidates,
-            onConfirm: async () => {
-              setConfirmBusy(true);
-              try {
-                await handleSaveCertificate(undefined, true);
-                setConfirmDialog(null);
-              } finally {
-                setConfirmBusy(false);
-              }
-            },
-          });
-          return;
-        }
-      } catch (error) {
-        notify("error", "证书编号检查失败", String(error));
+    if (certificateSaveLock.current) return;
+    certificateSaveLock.current = true;
+    setSavingCertificate(true);
+    let recordSaved = false;
+    let loadingStarted = false;
+    try {
+      if (!certForm.name.trim() || !certForm.number.trim() || !certForm.type_id) {
+        notify("warning", "请完善证书信息", "证书名称、编号和证书类型均为必填项。");
         return;
       }
-    }
+      if (isCreatingCertificate && !certForm.business_type) {
+        notify("warning", "请选择业务类型");
+        return;
+      }
+      const categoryRequired = isCreatingCertificate || Boolean(editingCert?.category.trim());
+      if (isEacCertificateType(selectedCertificateType) && ((categoryRequired && !certForm.category.trim()) || !certForm.certificate_role)) {
+        notify("warning", "请完善 EAC 分类与证书层级");
+        return;
+      }
+      if (isCreatingCertificate && isEmarkWholeCertificate && (!certForm.model_type.trim() || !certForm.model_variant.trim())) {
+        notify("warning", "请完善整机信息", "欧盟 emark 整机证书需要填写型式(type)和变型(variant)。");
+        return;
+      }
+      if (isCreatingCertificate && isRops && !certForm.rops_kind.trim()) {
+        notify("warning", "请选择 ROPS 种类");
+        return;
+      }
+      if (isCreatingCertificate && isEmarkTireCertificate && (!certForm.tire_code.trim() || !certForm.tire_ply_rating.trim())) {
+        notify("warning", "请完善轮胎信息", "轮胎代号和层级均为必填项。");
+        return;
+      }
+      if (isCreatingCertificate && isEmarkRopsComponentCertificate && !certForm.component_detail.trim()) {
+        notify("warning", "请选择 ROPS 零部件种类");
+        return;
+      }
+      if (isCreatingCertificate && isEmarkGlassCertificate && !certForm.component_detail.trim()) {
+        notify("warning", "请选择玻璃类型");
+        return;
+      }
+      if (!skipNumberCheck) {
+        try {
+          const numberCheck = await api.checkCertificateNumber(certForm.number, savedCertificate.current?.id ?? editingCert?.id ?? null);
+          if (numberCheck.exact_matches.length > 0) {
+            const existing = numberCheck.exact_matches[0];
+            notify("warning", "证书编号已存在", `已有记录：${existing.number} / ${existing.name}`);
+            return;
+          }
+          if (numberCheck.similar_candidates.length > 0) {
+            setConfirmDialog({
+              title: "发现格式相近的证书编号",
+              description: "仅分隔符不同的编号可能表示同一证书。确认后仍会保存当前记录。",
+              confirmLabel: "仍然保存",
+              candidates: numberCheck.similar_candidates,
+              onConfirm: async () => {
+                setConfirmBusy(true);
+                try {
+                  await handleSaveCertificate(undefined, true);
+                  setConfirmDialog(null);
+                } finally {
+                  setConfirmBusy(false);
+                }
+              },
+            });
+            return;
+          }
+        } catch (error) {
+          notify("error", "证书编号检查失败", String(error));
+          return;
+        }
+      }
 
-    setLoading(true);
-    try {
+      loadingStarted = true;
+      setLoading(true);
       let finalFilePath = certForm.file_path;
-      if (certForm.temp_src_path) finalFilePath = await api.copyFileToAttachments(certForm.temp_src_path);
-      const certificate = toCertificatePayload(certForm, editingCert, finalFilePath);
-      let savedCertificateId = editingCert?.id;
-      if (editingCert) await api.updateCertificate(certificate);
-      else savedCertificateId = await api.addCertificate(certificate);
+      if (certForm.temp_src_path) {
+        finalFilePath = await api.copyFileToAttachments(certForm.temp_src_path);
+        setCertForm((current) => ({ ...current, file_path: finalFilePath, temp_src_path: null }));
+      }
+      const currentCertificate = savedCertificate.current ?? editingCert;
+      const certificate = toCertificatePayload(certForm, currentCertificate, finalFilePath);
+      if (savedCertificate.current
+        && isWholeCertificate(savedCertificate.current, selectedCertificateType) !== isWholeCertificate(certificate, selectedCertificateType)) {
+        savedLinks.current = null;
+      }
+      let savedCertificateId = currentCertificate?.id;
+      if (!currentCertificate) savedCertificateId = await api.addCertificate(certificate);
+      else if (JSON.stringify(certificate) !== JSON.stringify(savedCertificate.current)) await api.updateCertificate(certificate);
+      recordSaved = true;
+      const snapshot = { ...certificate, id: savedCertificateId };
+      savedCertificate.current = snapshot;
+      setEditingCert(snapshot);
+      if (isEacCertificateType(selectedCertificateType) && certificate.category.trim()) {
+        onEacCategorySaved?.(certificate.category.trim());
+      }
       if (typeof savedCertificateId === "number") {
-        if (isWholeCertificateCategory(certForm.category)) {
-          await api.updateCertificateLinks(savedCertificateId, certForm.related_component_ids);
-        } else {
-          await api.updateCertificateParentLinks(savedCertificateId, certForm.parent_whole_ids);
+        const whole = isWholeCertificate(certForm, selectedCertificateType);
+        const linksKey = JSON.stringify([savedCertificateId, whole, whole ? certForm.related_component_ids : certForm.parent_whole_ids]);
+        if (savedLinks.current !== linksKey) {
+          if (whole) await api.updateCertificateLinks(savedCertificateId, certForm.related_component_ids);
+          else await api.updateCertificateParentLinks(savedCertificateId, certForm.parent_whole_ids);
+          savedLinks.current = linksKey;
         }
         if (isEmarkTireCertificate) {
-          await api.updateTirePairing(savedCertificateId, certForm.paired_tire_id ? parseInt(certForm.paired_tire_id) : null);
-        } else if (editingCert?.id && getPairedTireCertificate(editingCert.id)) {
-          await api.updateTirePairing(editingCert.id, null);
+          const pairedId = certForm.paired_tire_id ? parseInt(certForm.paired_tire_id) : null;
+          const pairingKey = JSON.stringify([savedCertificateId, pairedId]);
+          if (savedPairing.current !== pairingKey) {
+            await api.updateTirePairing(savedCertificateId, pairedId);
+            savedPairing.current = pairingKey;
+          }
+        } else if (currentCertificate?.id && (getPairedTireCertificate(currentCertificate.id) || savedPairing.current !== null)) {
+          const pairingKey = JSON.stringify([currentCertificate.id, null]);
+          if (savedPairing.current !== pairingKey) {
+            await api.updateTirePairing(currentCertificate.id, null);
+            savedPairing.current = pairingKey;
+          }
         }
       }
       setShowAddCert(false);
       notify("success", editingCert ? "证书已更新" : "证书已添加", certForm.name);
       setEditingCert(null);
-      await fetchData();
-      await refreshCertificateNumberConflicts();
+      savedCertificate.current = null;
+      try {
+        await fetchData();
+        await refreshCertificateNumberConflicts();
+      } catch (error) {
+        notify("warning", "证书已保存，列表刷新失败", String(error));
+      }
     } catch (error) {
-      notify("error", "证书保存失败", String(error));
+      notify("error", recordSaved ? "证书主体已保存，关联尚未完成" : "证书保存失败", recordSaved ? `${String(error)}。已保留记录和附件，再次保存可继续完成。` : String(error));
     } finally {
-      setLoading(false);
+      if (loadingStarted) setLoading(false);
+      certificateSaveLock.current = false;
+      setSavingCertificate(false);
     }
   };
 
@@ -215,14 +273,20 @@ export function useRecordWorkflows({
 
   const handleSaveRegulation = async (event: FormEvent) => {
     event.preventDefault();
+    if (regulationSaveLock.current) return;
     if (!regForm.title) {
       notify("warning", "请填写法规标题");
       return;
     }
+    regulationSaveLock.current = true;
+    setSavingRegulation(true);
     setLoading(true);
     try {
       let finalFilePath = regForm.file_path;
-      if (regForm.temp_src_path) finalFilePath = await api.copyFileToAttachments(regForm.temp_src_path);
+      if (regForm.temp_src_path) {
+        finalFilePath = await api.copyFileToAttachments(regForm.temp_src_path);
+        setRegForm((current) => ({ ...current, file_path: finalFilePath, temp_src_path: null }));
+      }
       const regulation: Regulation = {
         id: editingReg?.id,
         title: regForm.title,
@@ -238,11 +302,17 @@ export function useRecordWorkflows({
       setShowAddReg(false);
       notify("success", editingReg ? "法规已更新" : "法规已收录", regForm.title);
       setEditingReg(null);
-      void fetchData();
+      try {
+        await fetchData();
+      } catch (error) {
+        notify("warning", "法规已保存，列表刷新失败", String(error));
+      }
     } catch (error) {
       notify("error", "法规保存失败", String(error));
     } finally {
       setLoading(false);
+      regulationSaveLock.current = false;
+      setSavingRegulation(false);
     }
   };
   const handleSaveType = async (event: FormEvent) => {
@@ -253,12 +323,13 @@ export function useRecordWorkflows({
     }
     setLoading(true);
     try {
+      const reminderDays = Number.parseInt(typeForm.reminder_days);
       const certificateType: CertificateType = {
         id: editingType?.id,
         name: typeForm.name,
         kind: editingType?.kind ?? "",
         default_validity_months: typeForm.is_perpetual ? null : parseInt(typeForm.default_validity_months) || null,
-        reminder_days: parseInt(typeForm.reminder_days) || 90,
+        reminder_days: Number.isFinite(reminderDays) ? reminderDays : 90,
         annual_review_enabled: typeForm.annual_review_enabled,
         annual_review_interval_months: parseInt(typeForm.annual_review_interval_months) || 12,
         annual_review_reminder_days: Number.parseInt(typeForm.annual_review_reminder_days) || 0,
@@ -278,6 +349,8 @@ export function useRecordWorkflows({
   };
 
   return {
+    savingCertificate,
+    savingRegulation,
     showAddCert,
     setShowAddCert,
     showAddReg,
@@ -310,6 +383,9 @@ export function useRecordWorkflows({
     handleTypeChange: (typeId: string) => setCertForm((current) => applyCertificateTypeChange(current, typeId, certificateTypes, new Date(), Boolean(editingCert))),
     handleSaveCertificate,
     handleEditCertificate: (certificate: Certificate) => {
+      savedCertificate.current = null;
+      savedLinks.current = null;
+      savedPairing.current = null;
       setEditingCert(certificate);
       setCertForm(createCertificateForm(certificate, {
         relatedComponentIds: getLinkedComponentCertificates(certificate.id).map((item) => item.id).filter((id): id is number => typeof id === "number"),
@@ -372,7 +448,14 @@ export function useRecordWorkflows({
         type?.name,
       );
     },
-    openNewCertModal: () => { setEditingCert(null); setCertForm(createCertificateForm()); setShowAddCert(true); },
+    openNewCertModal: () => {
+      savedCertificate.current = null;
+      savedLinks.current = null;
+      savedPairing.current = null;
+      setEditingCert(null);
+      setCertForm(createCertificateForm());
+      setShowAddCert(true);
+    },
     openNewRegModal: () => { setEditingReg(null); setRegForm(emptyRegulationForm()); setShowAddReg(true); },
     openNewTypeModal: () => { setEditingType(null); setTypeForm(emptyTypeForm()); setShowAddType(true); },
   };

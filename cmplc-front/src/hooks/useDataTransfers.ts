@@ -1,6 +1,6 @@
-import type { Dispatch, SetStateAction } from "react";
+import { useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { api } from "../api";
-import type { AttachmentRecordKind, Certificate, ImportPackageReport } from "../types";
+import type { AttachmentRecordKind, Certificate, CertificateBundleExportMode, ImportPackageReport } from "../types";
 import type { ToastKind } from "../components/ToastViewport";
 
 type Notify = (kind: ToastKind, title: string, detail?: string, duration?: number) => void;
@@ -54,6 +54,8 @@ export function useDataTransfers({
   refreshCertificateNumberConflicts,
   notify,
 }: DataTransferOptions) {
+  const [exportingBundle, setExportingBundle] = useState(false);
+  const bundleExportLock = useRef(false);
   const clearPackageSelection = () => {
     setSelectedCertificateIds([]);
     setSelectedRegulationIds([]);
@@ -64,6 +66,7 @@ export function useDataTransfers({
   };
 
   return {
+    exportingBundle,
     handleSaveAttachment: async (recordKind: AttachmentRecordKind, recordId: number) => {
       try {
         const destination = await api.saveAttachment(recordKind, recordId);
@@ -72,19 +75,28 @@ export function useDataTransfers({
         notify("error", "附件另存为失败", String(error));
       }
     },
-    handleExportCertificateBundle: async (certificate: Certificate) => {
-      if (certificate.id === undefined) return;
+    handleExportCertificateBundle: async (certificate: Certificate, mode: CertificateBundleExportMode = "files") => {
+      if (certificate.id === undefined || bundleExportLock.current) return;
+      bundleExportLock.current = true;
+      setExportingBundle(true);
       try {
         setLoading(true);
-        const report = await api.exportCertificateBundle(certificate.id);
+        const report = await api.exportCertificateBundle(certificate.id, mode);
         if (!report) return;
-        const missing = report.missing_attachments.length > 0;
-        notify(missing ? "warning" : "success", missing ? "已导出，存在缺件" : "整套证书导出成功",
-          `证书 ${report.certificates_exported} 条，附件 ${report.attachments_exported} 个。\n文件：${report.package_path}${missing ? `\n缺件：${report.missing_attachments.join("、")}` : ""}`, missing ? 10000 : 7000);
+        const missing = mode === "files" && (report.missing_attachments.length > 0 || report.certificates_without_attachments > 0);
+        const title = mode === "list" ? "整套证书清单导出成功" : "整套证书归档包导出成功";
+        const summary = mode === "list" ? `清单包含 ${report.certificates_exported} 条证书。` : `证书 ${report.certificates_exported} 条，附件 ${report.attachments_exported} 个。`;
+        const missingText = report.missing_attachments.length ? `\n缺件：${report.missing_attachments.join("、")}` : "";
+        const unuploadedText = mode === "files" && report.certificates_without_attachments > 0
+          ? `\n未上传附件的证书 ${report.certificates_without_attachments} 条，已保留清单记录。` : "";
+        notify(missing ? "warning" : "success", missing ? "已导出，存在缺件" : title,
+          `${summary}\n文件：${report.package_path}${missingText}${unuploadedText}`, missing ? 10000 : 7000);
       } catch (error) {
-        notify("error", "整套证书导出失败", String(error));
+        notify("error", mode === "list" ? "整套证书清单导出失败" : "整套证书归档包导出失败", String(error));
       } finally {
         setLoading(false);
+        bundleExportLock.current = false;
+        setExportingBundle(false);
       }
     },
     toggleCertificateSelection: (id?: number) => {

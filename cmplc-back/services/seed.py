@@ -5,7 +5,7 @@ from models.entities import CertificateType
 
 # (名称, 标记kind, 默认有效期月, 到期提醒天)
 DEFAULT_TYPES = [
-    ("俄罗斯CU认证", "", 60, 90),
+    ("俄罗斯CU认证", "eac", 60, 90),
     ("欧盟emark认证", "emark", None, 90),
     ("欧洲CE认证", "", None, 60),
     ("ROPS OECD认证", "rops", None, 90),

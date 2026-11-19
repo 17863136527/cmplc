@@ -1,17 +1,22 @@
 import { useEffect, useRef, useState, type Dispatch, type DragEvent, type FormEvent, type SetStateAction } from "react";
 import type { Certificate, CertificateType } from "../types";
 import type { CertificateFormState } from "../domain/certificateForm";
-import { isEmarkCertificateType, isRopsCertificateType, isWholeCertificateCategory } from "../domain/certificates";
-import { EMARK_COMPONENT_DETAIL_OPTIONS, EMARK_COMPONENT_TYPES } from "../constants";
+import { isEacCertificateType, isEmarkCertificateType, isRopsCertificateType, isWholeCertificate, isWholeCertificateCategory } from "../domain/certificates";
+import { BUSINESS_TYPES, EMARK_COMPONENT_DETAIL_OPTIONS, EMARK_COMPONENT_TYPES } from "../constants";
+import type { BusinessType, CertificateRole } from "../types";
+import { EacCategoryInput } from "./EacCategoryInput";
+import { useDraggableDialog } from "../hooks/useDraggableDialog";
 import { Icons } from "../icons";
 import { CertificateRelationPicker } from "./CertificateRelationPicker";
 import { normalizeDateYear, normalizePastedDate } from "../utils/date";
 import { parsePlatformList, serializePlatformList } from "../utils/platforms";
 
 type CertificateFormModalProps = {
+  saving?: boolean;
   editingCertificate: Certificate | null;
   form: CertificateFormState;
   certificateTypes: CertificateType[];
+  eacCategoryTags?: string[];
   categories: readonly string[];
   platforms: readonly string[];
   ropsKinds: readonly string[];
@@ -30,9 +35,11 @@ type CertificateFormModalProps = {
 };
 
 export function CertificateFormModal({
+  saving = false,
   editingCertificate,
   form,
   certificateTypes,
+  eacCategoryTags = [],
   categories,
   platforms,
   ropsKinds,
@@ -49,11 +56,14 @@ export function CertificateFormModal({
   onDragLeave,
   onDrop,
 }: CertificateFormModalProps) {
+  const { dialogProps, handleProps } = useDraggableDialog();
   const [isPlatformPickerOpen, setIsPlatformPickerOpen] = useState(false);
   const platformPickerRef = useRef<HTMLDivElement | null>(null);
   const selectedType = certificateTypes.find((item) => item.id === Number(form.type_id));
   const isEmark = isEmarkCertificateType(selectedType);
   const isRops = isRopsCertificateType(selectedType);
+  const isEac = isEacCertificateType(selectedType);
+  const isWhole = isWholeCertificate(form, selectedType);
   const isCreating = !editingCertificate;
   const isEmarkWhole = isEmark && form.category === "整机证书";
   const isEmarkTire = isEmark && form.category === "零部件证书" && form.component_type === "轮胎";
@@ -76,6 +86,7 @@ export function CertificateFormModal({
     if (!isPlatformPickerOpen) return;
     const handlePointerDown = (event: PointerEvent) => {
       if (event.target instanceof Node && platformPickerRef.current?.contains(event.target)) return;
+      if (event.target instanceof Element && event.target.closest(".dialog-drag-handle")) return;
       setIsPlatformPickerOpen(false);
     };
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -95,13 +106,21 @@ export function CertificateFormModal({
 
   return (
     <div className="modal-overlay">
-      <div className="modal-content" role="dialog" aria-modal="true" aria-label={editingCertificate ? "编辑证书信息" : "录入新证书"}>
+      <div {...dialogProps} className="modal-content draggable-dialog" role="dialog" aria-modal="true" aria-label={editingCertificate ? "编辑证书信息" : "录入新证书"}>
         <form onSubmit={onSubmit}>
-          <div className="modal-header">
+          <div className="modal-header dialog-drag-handle" {...handleProps}>
             <h2>{editingCertificate ? "编辑证书信息" : "录入新证书"}</h2>
-            <button type="button" className="close-btn" onClick={onClose} aria-label="关闭证书表单" title="关闭"><Icons.Close /></button>
+            <button type="button" className="close-btn" onClick={onClose} disabled={saving} aria-label="关闭证书表单" title="关闭"><Icons.Close /></button>
           </div>
+          <fieldset disabled={saving} style={{ border: 0, padding: 0, margin: 0, minWidth: 0, pointerEvents: saving ? "none" : undefined }}>
           <div className="modal-body">
+            <div className="form-group">
+              <label htmlFor="certificate-business-type">业务类型 {isCreating && <span style={{ color: "var(--color-danger)" }}>*</span>}</label>
+              <select id="certificate-business-type" className="form-control select-control" value={form.business_type} onChange={(event) => updateForm({ business_type: event.target.value as BusinessType | "" })} required={isCreating}>
+                <option value="">{isCreating ? "-- 选择业务类型 --" : "未填写"}</option>
+                {BUSINESS_TYPES.map((item) => <option key={item} value={item}>{item}</option>)}
+              </select>
+            </div>
             <div className="form-group">
               <label>证书名称 <span style={{ color: "var(--color-danger)" }}>*</span></label>
               <input type="text" className="form-control" placeholder="例如: 某拖拉机俄罗斯CU证书" value={form.name} onChange={(event) => updateForm({ name: event.target.value })} required />
@@ -123,8 +142,16 @@ export function CertificateFormModal({
 
             <div className="form-row">
               <div className="form-group">
-                <label>整理分类 <span style={{ color: "var(--color-danger)" }}>*</span></label>
-                <select
+                <label htmlFor="certificate-category">整理分类 <span style={{ color: "var(--color-danger)" }}>*</span></label>
+                {isEac ? (
+                  <EacCategoryInput
+                    value={form.category}
+                    tags={eacCategoryTags}
+                    required={isCreating || Boolean(editingCertificate?.category.trim())}
+                    onChange={(category) => updateForm({ category })}
+                  />
+                ) : <select
+                  id="certificate-category"
                   className="form-control select-control"
                   value={isEmark && form.category !== "整机证书" && form.category !== "零部件证书" ? "零部件证书" : form.category}
                   onChange={(event) => {
@@ -144,7 +171,7 @@ export function CertificateFormModal({
                   {isEmark
                     ? <><option value="整机证书">整机证书</option><option value="零部件证书">零部件证书</option></>
                     : categoryOptions.map((category) => <option key={category} value={category}>{category}</option>)}
-                </select>
+                </select>}
               </div>
               <div className="form-group">
                 <label>平台分类 (按产品平台归类)</label>
@@ -181,6 +208,29 @@ export function CertificateFormModal({
                 </div>
               </div>
             </div>
+
+            {isEac && (
+              <div className="form-group">
+                <label htmlFor="certificate-role">证书层级 <span style={{ color: "var(--color-danger)" }}>*</span></label>
+                <select
+                  id="certificate-role"
+                  className="form-control select-control"
+                  value={form.certificate_role}
+                  onChange={(event) => {
+                    const role = event.target.value as CertificateRole | "";
+                    updateForm({
+                      certificate_role: role,
+                      ...(role === "whole" ? { parent_whole_ids: [] } : { related_component_ids: [] }),
+                    });
+                  }}
+                  required
+                >
+                  <option value="">-- 选择证书层级 --</option>
+                  <option value="whole">整机证书</option>
+                  <option value="component">零部件证书</option>
+                </select>
+              </div>
+            )}
 
             {isRops && (
               <div className="form-group">
@@ -295,12 +345,12 @@ export function CertificateFormModal({
             )}
 
             <CertificateRelationPicker
-              key={isWholeCertificateCategory(form.category) ? "children" : "parents"}
-              label={isWholeCertificateCategory(form.category) ? "关联下属证书" : "归属整机 / 整车证书"}
-              options={(isWholeCertificateCategory(form.category) ? subordinateOptions : wholeOptions).filter((item) => item.id !== editingCertificate?.id)}
-              selectedIds={isWholeCertificateCategory(form.category) ? form.related_component_ids : form.parent_whole_ids}
+              key={isWhole ? "children" : "parents"}
+              label={isWhole ? "关联下属证书" : "归属整机 / 整车证书"}
+              options={(isWhole ? subordinateOptions : wholeOptions).filter((item) => item.id !== editingCertificate?.id)}
+              selectedIds={isWhole ? form.related_component_ids : form.parent_whole_ids}
               platforms={platforms}
-              onChange={(ids) => onFormChange((current) => isWholeCertificateCategory(current.category)
+              onChange={(ids) => onFormChange((current) => isWholeCertificate(current, selectedType)
                 ? { ...current, related_component_ids: ids }
                 : { ...current, parent_whole_ids: ids })}
             />
@@ -423,9 +473,10 @@ export function CertificateFormModal({
               )}
             </div>
           </div>
+          </fieldset>
           <div className="modal-footer">
-            <button type="button" className="btn btn-secondary" onClick={onClose}>取消</button>
-            <button type="submit" className="btn btn-primary">保存证书</button>
+            <button type="button" className="btn btn-secondary" onClick={onClose} disabled={saving}>取消</button>
+            <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? "正在保存…" : "保存证书"}</button>
           </div>
         </form>
       </div>

@@ -1,7 +1,7 @@
 export interface CertificateType {
   id?: number;
   name: string;
-  // 稳定业务标记：""=普通类型，"emark"=欧盟emark，"rops"=ROPS OECD。名称可改，kind 不随名称变化
+  // 稳定业务标记包含 emark、rops、eac，空字符串表示普通类型，改名时保留标记
   kind: string;
   default_validity_months: number | null;
   reminder_days: number;
@@ -11,6 +11,8 @@ export interface CertificateType {
 }
 
 export type AnnualReviewPolicy = "inherit" | "custom" | "disabled";
+export type BusinessType = "收获机" | "拖拉机";
+export type CertificateRole = "whole" | "component";
 export type AnnualReviewStatusKind = "disabled" | "normal" | "due_soon" | "overdue" | "missing_date";
 
 export interface Certificate {
@@ -21,6 +23,8 @@ export interface Certificate {
   type_name?: string;
   type_kind?: string;
   category: string;
+  business_type?: BusinessType | null;
+  certificate_role?: CertificateRole | null;
   issue_date: string | null;
   expiry_date: string | null;
   annual_review_policy: AnnualReviewPolicy;
@@ -102,9 +106,13 @@ export interface ExportPackageReport {
 
 export type AttachmentRecordKind = "certificate" | "regulation";
 
+export type CertificateBundleExportMode = "files" | "list";
+
 export interface CertificateBundleExportReport {
+  export_mode: CertificateBundleExportMode;
   package_path: string;
   certificates_exported: number;
+  certificates_without_attachments: number;
   attachments_exported: number;
   missing_attachments: string[];
 }

@@ -2,6 +2,7 @@ import { AUTH_COOKIE_NAME, clearAuthCookie, getCookieToken, isDevLoginEnabled } 
 import type {
   Certificate,
   CertificateBundleExportReport,
+  CertificateBundleExportMode,
   CertificateNumberCheck,
   CertificateNumberConflictGroup,
   CertificateLink,
@@ -14,6 +15,13 @@ import type {
 } from "./types";
 
 const API_PREFIX = import.meta.env.VITE_API_PREFIX || "/api";
+
+export class ApiError extends Error {
+  constructor(public readonly status: number, message: string) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
 
 const pendingFiles = new Map<string, File>();
 let pendingImport: File | null = null;
@@ -65,9 +73,9 @@ async function request<T>(path: string, init: RequestInit = {}, redirectOn401 = 
   const response = await fetch(apiUrl(path), { ...init, headers, credentials: "include" });
   if (response.status === 401) {
     if (redirectOn401) redirectToLogin();
-    throw new Error("未登录");
+    throw new ApiError(401, "未登录");
   }
-  if (!response.ok) throw new Error(await parseError(response));
+  if (!response.ok) throw new ApiError(response.status, await parseError(response));
   const text = await response.text();
   if (!text) return undefined as T;
   return JSON.parse(text) as T;
@@ -85,9 +93,9 @@ async function download(path: string, init: RequestInit = {}) {
   const response = await fetch(apiUrl(path), { ...init, headers, credentials: "include" });
   if (response.status === 401) {
     redirectToLogin();
-    throw new Error("未登录");
+    throw new ApiError(401, "未登录");
   }
-  if (!response.ok) throw new Error(await parseError(response));
+  if (!response.ok) throw new ApiError(response.status, await parseError(response));
   const report = decodeReport(response.headers.get("X-Cmplc-Report"));
   const disposition = response.headers.get("Content-Disposition") || "";
   const matched = /filename\*=UTF-8''([^;]+)/.exec(disposition);
@@ -113,19 +121,21 @@ function pickFile(accept: string) {
 }
 
 export const api = {
+  getEacCategoryTags: () => request<string[]>("/certificate-category-tags?kind=eac"),
   saveAttachment: async (recordKind: "certificate" | "regulation", recordId: number) => {
     const result = await download(`/attachments/record?kind=${recordKind}&record_id=${recordId}`);
     return result.filename;
   },
-  exportCertificateBundle: async (certificateId: number) => {
-    const result = await download(`/exports/bundles/${certificateId}`);
+  exportCertificateBundle: async (certificateId: number, mode: CertificateBundleExportMode = "files") => {
+    const result = await download(`/exports/bundles/${certificateId}?mode=${mode}`);
     return { ...(result.report as unknown as CertificateBundleExportReport), package_path: result.filename };
   },
   openAttachment: async (filePath: string) => {
     const headers = new Headers();
     applyAuth(headers);
     const response = await fetch(apiUrl(`/attachments/content?file_path=${encodeURIComponent(filePath)}`), { headers, credentials: "include" });
-    if (!response.ok) throw new Error(await parseError(response));
+    if (response.status === 401) redirectToLogin();
+    if (!response.ok) throw new ApiError(response.status, await parseError(response));
     const url = URL.createObjectURL(await response.blob());
     window.open(url, "_blank", "noopener");
     window.setTimeout(() => URL.revokeObjectURL(url), 60_000);

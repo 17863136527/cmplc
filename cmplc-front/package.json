@@ -4,6 +4,7 @@
   "version": "0.3.0",
   "type": "module",
   "scripts": {
+    "check:size": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/check-source-size.ps1",
     "dev": "vite",
     "build": "tsc && vite build",
     "test": "vitest run",

@@ -1,5 +1,6 @@
 import type React from "react";
 import { Icons } from "../icons";
+import { useDraggableDialog } from "../hooks/useDraggableDialog";
 
 export type CertificateTypeFormState = {
   name: string;
@@ -26,11 +27,12 @@ export function CertificateTypeModal({
   onClose,
   onFormChange,
 }: CertificateTypeModalProps) {
+  const { dialogProps, handleProps } = useDraggableDialog();
   return (
     <div className="modal-overlay">
-      <div className="modal-content" style={{ maxWidth: "450px" }} role="dialog" aria-modal="true" aria-label={isEditing ? "修改证书类型" : "新增证书类型"}>
+      <div {...dialogProps} className="modal-content draggable-dialog" style={{ ...dialogProps.style, maxWidth: "450px" }} role="dialog" aria-modal="true" aria-label={isEditing ? "修改证书类型" : "新增证书类型"}>
         <form onSubmit={onSubmit}>
-          <div className="modal-header">
+          <div className="modal-header dialog-drag-handle" {...handleProps}>
             <h2>{isEditing ? "修改证书类型" : "新增证书类型"}</h2>
             <button type="button" className="close-btn" onClick={onClose} aria-label="关闭证书类型表单" title="关闭">
               <Icons.Close />

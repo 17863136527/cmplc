@@ -1,11 +1,12 @@
 import base64
 import json
 from urllib.parse import quote
+from typing import Literal
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import DataError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.database import get_db
@@ -42,13 +43,21 @@ from services.records import (
     update_order,
 )
 from services.storage import storage
+from services.attachments import register_attachment, require_attachment
+from services.package_limits import PackageLimitError
+from core.config import settings
+from services.classification import list_eac_categories
 
 router = APIRouter()
 
 
 def _fail(error: Exception) -> None:
+    if isinstance(error, PackageLimitError):
+        raise HTTPException(status_code=413, detail=str(error)) from error
     if isinstance(error, (RecordError, ValueError)):
         raise HTTPException(status_code=400, detail=str(error)) from error
+    if isinstance(error, DataError):
+        raise HTTPException(status_code=400, detail="数据超出字段长度限制，请缩短内容后重试。") from error
     if isinstance(error, IntegrityError):
         raise HTTPException(status_code=400, detail="数据约束冲突，请检查编号、关联或年审日期是否重复。") from error
     raise error
@@ -101,11 +110,20 @@ async def get_certificate_types(session: AsyncSession = Depends(get_db), _: dict
     return [type_dict(item) for item in await list_types(session)]
 
 
+@router.get("/certificate-category-tags")
+async def get_certificate_category_tags(
+    kind: Literal["eac"],
+    session: AsyncSession = Depends(get_db),
+    _: dict = Depends(get_current_user),
+):
+    return await list_eac_categories(session)
+
+
 @router.post("/certificate-types")
 async def add_certificate_type(payload: dict, session: AsyncSession = Depends(get_db), _: dict = Depends(require_editor)):
     try:
         item = await save_type(session, payload)
-    except (RecordError, IntegrityError) as error:
+    except (RecordError, ValueError, IntegrityError, DataError) as error:
         _fail(error)
     return item.id
 
@@ -117,7 +135,7 @@ async def update_certificate_type(type_id: int, payload: dict, session: AsyncSes
         raise HTTPException(status_code=404, detail="证书类型不存在。")
     try:
         await save_type(session, payload, item)
-    except (RecordError, IntegrityError) as error:
+    except (RecordError, ValueError, IntegrityError, DataError) as error:
         _fail(error)
 
 
@@ -158,7 +176,7 @@ async def order_certificates(body: IdList, session: AsyncSession = Depends(get_d
 async def add_certificate(payload: dict, session: AsyncSession = Depends(get_db), _: dict = Depends(require_editor)):
     try:
         item = await save_certificate(session, payload)
-    except (RecordError, IntegrityError) as error:
+    except (RecordError, ValueError, IntegrityError, DataError) as error:
         _fail(error)
     return item.id
 
@@ -168,7 +186,7 @@ async def update_certificate(certificate_id: int, payload: dict, session: AsyncS
     try:
         item = await get_certificate(session, certificate_id)
         await save_certificate(session, payload, item)
-    except (RecordError, IntegrityError) as error:
+    except (RecordError, ValueError, IntegrityError, DataError) as error:
         _fail(error)
 
 
@@ -176,7 +194,7 @@ async def update_certificate(certificate_id: int, payload: dict, session: AsyncS
 async def remove_certificate(certificate_id: int, session: AsyncSession = Depends(get_db), _: dict = Depends(require_editor)):
     try:
         await delete_certificate(session, certificate_id)
-    except RecordError as error:
+    except (RecordError, ValueError, DataError) as error:
         _fail(error)
 
 
@@ -184,7 +202,7 @@ async def remove_certificate(certificate_id: int, session: AsyncSession = Depend
 async def update_links(certificate_id: int, body: ChildLinks, session: AsyncSession = Depends(get_db), _: dict = Depends(require_editor)):
     try:
         await replace_child_links(session, certificate_id, body.component_certificate_ids)
-    except RecordError as error:
+    except (RecordError, ValueError, DataError) as error:
         _fail(error)
 
 
@@ -192,7 +210,7 @@ async def update_links(certificate_id: int, body: ChildLinks, session: AsyncSess
 async def update_parent_links(certificate_id: int, body: ParentLinks, session: AsyncSession = Depends(get_db), _: dict = Depends(require_editor)):
     try:
         await replace_parent_links(session, certificate_id, body.whole_certificate_ids)
-    except RecordError as error:
+    except (RecordError, ValueError, DataError) as error:
         _fail(error)
 
 
@@ -200,7 +218,7 @@ async def update_parent_links(certificate_id: int, body: ParentLinks, session: A
 async def update_pairing(certificate_id: int, body: TireBody, session: AsyncSession = Depends(get_db), _: dict = Depends(require_editor)):
     try:
         await set_tire_pairing(session, certificate_id, body.paired_tire_certificate_id)
-    except RecordError as error:
+    except (RecordError, ValueError, DataError) as error:
         _fail(error)
 
 
@@ -234,7 +252,7 @@ async def order_regulations(body: IdList, session: AsyncSession = Depends(get_db
 async def add_regulation(payload: dict, session: AsyncSession = Depends(get_db), _: dict = Depends(require_editor)):
     try:
         item = await save_regulation(session, payload)
-    except RecordError as error:
+    except (RecordError, ValueError, DataError) as error:
         _fail(error)
     return item.id
 
@@ -246,7 +264,7 @@ async def update_regulation(regulation_id: int, payload: dict, session: AsyncSes
         raise HTTPException(status_code=404, detail="法规不存在。")
     try:
         await save_regulation(session, payload, item)
-    except RecordError as error:
+    except (RecordError, ValueError, DataError) as error:
         _fail(error)
 
 
@@ -254,7 +272,7 @@ async def update_regulation(regulation_id: int, payload: dict, session: AsyncSes
 async def remove_regulation(regulation_id: int, session: AsyncSession = Depends(get_db), _: dict = Depends(require_editor)):
     try:
         await delete_regulation(session, regulation_id)
-    except RecordError as error:
+    except (RecordError, ValueError, DataError) as error:
         _fail(error)
 
 
@@ -267,7 +285,7 @@ async def get_reviews(session: AsyncSession = Depends(get_db), _: dict = Depends
 async def add_review(payload: dict, session: AsyncSession = Depends(get_db), _: dict = Depends(require_editor)):
     try:
         item = await save_review(session, payload)
-    except (RecordError, IntegrityError) as error:
+    except (RecordError, IntegrityError, DataError) as error:
         _fail(error)
     return item.id
 
@@ -279,7 +297,7 @@ async def update_review(review_id: int, payload: dict, session: AsyncSession = D
         raise HTTPException(status_code=404, detail="年审记录不存在。")
     try:
         await save_review(session, payload, item)
-    except (RecordError, IntegrityError) as error:
+    except (RecordError, IntegrityError, DataError) as error:
         _fail(error)
 
 
@@ -292,11 +310,12 @@ async def remove_review(review_id: int, session: AsyncSession = Depends(get_db),
 
 
 @router.post("/attachments")
-async def upload_attachment(file: UploadFile = File(...), _: dict = Depends(require_editor)):
+async def upload_attachment(file: UploadFile = File(...), session: AsyncSession = Depends(get_db), _: dict = Depends(require_editor)):
     data = await file.read()
     if not data:
         raise HTTPException(status_code=400, detail="附件为空。")
     key = storage.put(file.filename or "attachment", data, file.content_type or "application/octet-stream")
+    await register_attachment(session, key)
     return {"file_path": key, "file_name": file.filename}
 
 
@@ -318,7 +337,10 @@ async def download_record_attachment(
     if not item.file_path:
         raise HTTPException(status_code=404, detail="没有附件。")
     try:
+        await require_attachment(session, item.file_path)
         data = storage.get(item.file_path)
+    except ValueError as error:
+        _fail(error)
     except FileNotFoundError as error:
         raise HTTPException(status_code=404, detail="附件不存在。") from error
     return _download(item.file_name or "attachment", data, "application/octet-stream")
@@ -328,10 +350,14 @@ async def download_record_attachment(
 async def download_attachment(
     file_path: str = Query(...),
     file_name: str | None = None,
+    session: AsyncSession = Depends(get_db),
     _: dict = Depends(get_current_user),
 ):
     try:
+        await require_attachment(session, file_path)
         data = storage.get(file_path)
+    except ValueError as error:
+        _fail(error)
     except FileNotFoundError as error:
         raise HTTPException(status_code=404, detail="附件不存在。") from error
     name = file_name or file_path.rsplit("/", 1)[-1]
@@ -350,8 +376,16 @@ async def export_selection(body: SelectionBody, session: AsyncSession = Depends(
 @router.post("/imports/selection")
 async def import_selection(file: UploadFile = File(...), session: AsyncSession = Depends(get_db), _: dict = Depends(require_editor)):
     try:
-        return await import_selection_package(session, await file.read())
-    except (ValueError, RecordError, IntegrityError) as error:
+        raw = bytearray()
+        while True:
+            chunk = await file.read(min(64 * 1024, settings.PACKAGE_MAX_UPLOAD_BYTES - len(raw) + 1))
+            if not chunk:
+                break
+            raw.extend(chunk)
+            if len(raw) > settings.PACKAGE_MAX_UPLOAD_BYTES:
+                raise PackageLimitError("分享包压缩体积超过限制。")
+        return await import_selection_package(session, bytes(raw))
+    except (ValueError, RecordError, IntegrityError, DataError) as error:
         _fail(error)
 
 
@@ -374,9 +408,15 @@ async def export_relations(certificate_id: int, session: AsyncSession = Depends(
 
 
 @router.get("/exports/bundles/{certificate_id}")
-async def export_bundle(certificate_id: int, session: AsyncSession = Depends(get_db), _: dict = Depends(get_current_user)):
+async def export_bundle(
+    certificate_id: int,
+    mode: Literal["files", "list"] = "files",
+    session: AsyncSession = Depends(get_db),
+    _: dict = Depends(get_current_user),
+):
     try:
-        filename, content, report = await certificate_bundle(session, certificate_id)
+        filename, content, report = await certificate_bundle(session, certificate_id, include_files=mode == "files")
     except ValueError as error:
         _fail(error)
-    return _download(filename, content, "application/zip", report)
+    media_type = "application/zip" if mode == "files" else "text/csv; charset=utf-8"
+    return _download(filename, content, media_type, report)

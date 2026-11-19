@@ -1,12 +1,13 @@
 import { useDeferredValue, useEffect, useMemo, type Dispatch, type SetStateAction } from "react";
 import type { AnnualReviewRecord, Certificate, CertificateLink, CertificateType, Regulation, TirePairing } from "../types";
 import type { TableKey } from "../constants";
-import { isEmarkTireCertificateRecord, isWholeCertificateCategory, matchesCertificateTypeFilters } from "../domain/certificates";
+import { createTirePairingMap, isEmarkTireCertificateRecord, isWholeCertificate, matchesCertificateTypeFilters } from "../domain/certificates";
 import { calculateColumnMinimum, createCanvasTextMeasurer } from "../utils/columnWidths";
 import { certificateHasPlatform } from "../utils/platforms";
 import { searchTextMatches } from "../utils/search";
 import { clampPage, DEFAULT_PAGE_SIZE, getPageCount, paginateItems } from "../utils/pagination";
 import { getAnnualReviewStatus as calculateAnnualReviewStatus } from "../domain/annualReview";
+import { useBusinessDate } from "./useBusinessDate";
 
 type WorkspaceViewModelOptions = {
   certificates: Certificate[];
@@ -34,17 +35,15 @@ type WorkspaceViewModelOptions = {
   setRegulationPage: Dispatch<SetStateAction<number>>;
 };
 
-function getCertificateStatus(certificate: Certificate, certificateTypes: CertificateType[]) {
+function getCertificateStatus(certificate: Certificate, certificateTypes: CertificateType[], today: string) {
   if (!certificate.expiry_date) {
     return { status: "active", label: "长期有效", color: "success", daysLeft: null };
   }
   const type = certificateTypes.find((item) => item.id === certificate.type_id);
   const reminderDays = type?.reminder_days ?? 90;
-  const expiry = new Date(certificate.expiry_date);
-  const now = new Date();
-  expiry.setHours(0, 0, 0, 0);
-  now.setHours(0, 0, 0, 0);
-  const diffDays = Math.ceil((expiry.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
+  const expiry = new Date(`${certificate.expiry_date}T00:00:00`);
+  const now = new Date(`${today}T00:00:00`);
+  const diffDays = Math.round((expiry.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
   if (diffDays < 0) {
     return { status: "expired", label: `已过期 ${Math.abs(diffDays)} 天`, color: "danger", daysLeft: diffDays };
   }
@@ -79,15 +78,17 @@ export function useWorkspaceViewModel({
   setCertificatePage,
   setRegulationPage,
 }: WorkspaceViewModelOptions) {
+  const today = useBusinessDate();
   const processedCertificates = useMemo(() => certificates.map((certificate) => ({
     ...certificate,
-    statusInfo: getCertificateStatus(certificate, certificateTypes),
+    statusInfo: getCertificateStatus(certificate, certificateTypes, today),
     annualReviewStatus: calculateAnnualReviewStatus(
       certificate,
       certificateTypes.find((item) => item.id === certificate.type_id),
       annualReviewRecords,
+      new Date(`${today}T00:00:00`),
     ),
-  })), [annualReviewRecords, certificates, certificateTypes]);
+  })), [annualReviewRecords, certificates, certificateTypes, today]);
 
   const measureColumnText = useMemo(() => {
     const fontFamily = typeof document === "undefined"
@@ -105,6 +106,7 @@ export function useWorkspaceViewModel({
       actions: 96,
     },
     certificates: {
+      businessType: calculateColumnMinimum({ header: "业务类型", values: processedCertificates.map((item) => item.business_type), measureText: measureColumnText }),
       select: 44,
       name: 48,
       number: 48,
@@ -169,7 +171,7 @@ export function useWorkspaceViewModel({
     certificates.filter((item) => typeof item.id === "number").map((item) => [item.id as number, item]),
   ), [certificates]);
   const pairedTireIdByCertificateId = useMemo(
-    () => new Map(tirePairings.map((pairing) => [pairing.tire_certificate_id, pairing.paired_tire_certificate_id])),
+    () => createTirePairingMap(tirePairings),
     [tirePairings],
   );
   const editingId = editingCertificate?.id;
@@ -197,11 +199,11 @@ export function useWorkspaceViewModel({
     visibleRegulationIds: paginatedRegulations.map((item) => item.id).filter((id): id is number => typeof id === "number"),
     allVisibleCertificatesSelected: paginatedCertificates.length > 0 && paginatedCertificates.every((item) => typeof item.id === "number" && selectedCertificateIds.includes(item.id)),
     allVisibleRegulationsSelected: paginatedRegulations.length > 0 && paginatedRegulations.every((item) => typeof item.id === "number" && selectedRegulationIds.includes(item.id)),
-    subordinateCertificateOptions: certificates.filter((item) => typeof item.id === "number" && !isWholeCertificateCategory(item.category)),
-    wholeCertificateOptions: certificates.filter((item) => typeof item.id === "number" && isWholeCertificateCategory(item.category)),
+    subordinateCertificateOptions: certificates.filter((item) => typeof item.id === "number" && !isWholeCertificate(item)),
+    wholeCertificateOptions: certificates.filter((item) => typeof item.id === "number" && isWholeCertificate(item)),
     pairableTireOptions,
     certificateById,
-    getStatus: (certificate: Certificate) => getCertificateStatus(certificate, certificateTypes),
+    getStatus: (certificate: Certificate) => getCertificateStatus(certificate, certificateTypes, today),
     getPairedTireCertificate: (certificateId?: number) => {
       if (typeof certificateId !== "number") return null;
       const pairedId = pairedTireIdByCertificateId.get(certificateId);

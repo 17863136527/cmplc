@@ -1,8 +1,18 @@
 import {
   EMARK_CERTIFICATE_TYPE_NAME,
   ROPS_OECD_CERTIFICATE_TYPE_NAME,
+  EAC_CERTIFICATE_TYPE_NAME,
 } from "../constants";
-import type { Certificate, CertificateType } from "../types";
+import type { Certificate, CertificateRole, CertificateType, TirePairing } from "../types";
+
+export const createTirePairingMap = (pairings: TirePairing[]) => {
+  const pairedIds = new Map<number, number>();
+  for (const pairing of pairings) {
+    pairedIds.set(pairing.tire_certificate_id, pairing.paired_tire_certificate_id);
+    pairedIds.set(pairing.paired_tire_certificate_id, pairing.tire_certificate_id);
+  }
+  return pairedIds;
+};
 
 export type CertificateTypeFilterState = {
   selectedType: string;
@@ -21,6 +31,18 @@ export const isEmarkCertificateType = (type?: CertificateType) =>
 
 export const isRopsCertificateType = (type?: CertificateType) =>
   Boolean(type) && (type!.kind === "rops" || (!type!.kind && type!.name === ROPS_OECD_CERTIFICATE_TYPE_NAME));
+
+export const isEacCertificateType = (type?: Pick<CertificateType, "kind" | "name">) =>
+  Boolean(type) && (type!.kind === "eac" || (!type!.kind && type!.name === EAC_CERTIFICATE_TYPE_NAME));
+
+export const isWholeCertificate = (
+  certificate: { category: string; certificate_role?: CertificateRole | "" | null; type_kind?: string; type_name?: string },
+  type?: Pick<CertificateType, "kind" | "name">,
+) => {
+  const isEac = isEacCertificateType(type ?? { kind: certificate.type_kind || "", name: certificate.type_name || "" });
+  if (isEac && certificate.certificate_role) return certificate.certificate_role === "whole";
+  return isWholeCertificateCategory(certificate.category);
+};
 
 export const isEmarkTireCertificateRecord = (cert: Certificate) =>
   (cert.type_kind === "emark" || (!cert.type_kind && cert.type_name === EMARK_CERTIFICATE_TYPE_NAME))
