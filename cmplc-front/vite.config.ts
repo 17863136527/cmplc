@@ -9,7 +9,7 @@ export default defineConfig(({ mode }) => {
     base: env.VITE_APP_BASE_PATH || "/",
     server: {
       host: "0.0.0.0",
-      port: 5177,
+      port: 5178,
       strictPort: true,
       proxy: {
         "/api": {
