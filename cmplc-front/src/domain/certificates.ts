@@ -4,6 +4,7 @@ import {
   EAC_CERTIFICATE_TYPE_NAME,
 } from "../constants";
 import type { Certificate, CertificateRole, CertificateType, TirePairing } from "../types";
+import { normalizeRopsKind, ROPS_COMPONENT_TYPE_NAME } from "../utils/rops";
 
 export const createTirePairingMap = (pairings: TirePairing[]) => {
   const pairedIds = new Map<number, number>();
@@ -61,12 +62,18 @@ export const matchesCertificateTypeFilters = (
     if (filters.selectedEmarkCategory && certificate.category !== filters.selectedEmarkCategory) return false;
     if (filters.selectedEmarkCategory !== "零部件证书") return true;
     if (filters.selectedComponentType && certificate.component_type !== filters.selectedComponentType) return false;
-    if (filters.selectedComponentDetail && filters.selectedComponentType && certificate.component_detail !== filters.selectedComponentDetail) return false;
+    if (filters.selectedComponentDetail && filters.selectedComponentType) {
+      if (filters.selectedComponentType === ROPS_COMPONENT_TYPE_NAME) {
+        if (normalizeRopsKind(certificate.component_detail) !== normalizeRopsKind(filters.selectedComponentDetail)) return false;
+      } else if (certificate.component_detail !== filters.selectedComponentDetail) {
+        return false;
+      }
+    }
     return true;
   }
 
   if (isRopsCertificateType(selectedCertificateType)) {
-    return !filters.selectedRopsKind || certificate.rops_kind === filters.selectedRopsKind;
+    return !filters.selectedRopsKind || normalizeRopsKind(certificate.rops_kind) === normalizeRopsKind(filters.selectedRopsKind);
   }
 
   return true;

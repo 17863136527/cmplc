@@ -63,10 +63,9 @@ export const PLATFORMS = [
 ];
 
 export const ROPS_KIND_OPTIONS = [
-  "CODE 4(安全架)",
-  "CODE 4(驾驶室)",
-  "CODE 6(窄轮距前置安全架)",
-  "CODE 7(窄轮距安全架)",
+  "CODE 4",
+  "CODE 6",
+  "CODE 7",
 ];
 
 export const EMARK_CERTIFICATE_TYPE_NAME = "欧盟emark认证";

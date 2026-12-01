@@ -31,7 +31,7 @@ function CertificateFormHarness({ initialForm }: { initialForm: CertificateFormS
       certificateTypes={certificateTypes}
       categories={["整车认证", "零部件认证"]}
       platforms={[]}
-      ropsKinds={["CODE 4(安全架)", "CODE 6(驾驶室)"]}
+      ropsKinds={["CODE 4", "CODE 6", "CODE 7"]}
       subordinateOptions={[]}
       wholeOptions={[]}
       pairableTireOptions={[]}
@@ -116,8 +116,8 @@ describe("certificate form workflows", () => {
     const ropsKind = screen.getByDisplayValue("-- 选择ROPS种类 --") as HTMLSelectElement;
     expect(ropsKind.required).toBe(true);
     expect(screen.queryByDisplayValue("落物保护结构(FOPS)")).toBeNull();
-    await user.selectOptions(ropsKind, "CODE 4(安全架)");
-    expect(screen.getByDisplayValue("CODE 4(安全架)")).toBeTruthy();
+    await user.selectOptions(ropsKind, "CODE 4");
+    expect(screen.getByDisplayValue("CODE 4")).toBeTruthy();
   });
 
   it("switches from inherited annual review to fully custom rules", async () => {

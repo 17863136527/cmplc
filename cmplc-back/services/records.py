@@ -13,6 +13,7 @@ from services.classification import (
     EAC_TYPE, WHOLE_CATEGORIES, classification_payload, is_whole_certificate, remember_eac_category,
 )
 from services.platforms import ensure_platforms_exist, normalize_platform_value, parse_platform_list
+from services.rops import ROPS_COMPONENT_TYPE, normalize_rops_kind
 
 # 内置类型的稳定标记：名称可改，kind 不可改
 EMARK_KIND = "emark"
@@ -203,10 +204,15 @@ def apply_certificate(item: Certificate, payload: dict) -> None:
     item.platform = normalize_platform_value(payload.get("platform"))
     item.manufacturer = payload.get("manufacturer")
     item.component_type = payload.get("component_type")
-    item.component_detail = payload.get("component_detail")
+    raw_component_detail = payload.get("component_detail")
+    item.component_detail = (
+        normalize_rops_kind(raw_component_detail)
+        if item.component_type == ROPS_COMPONENT_TYPE
+        else raw_component_detail
+    )
     item.model_type = payload.get("model_type")
     item.model_variant = payload.get("model_variant")
-    item.rops_kind = payload.get("rops_kind")
+    item.rops_kind = normalize_rops_kind(payload.get("rops_kind"))
     item.tire_code = payload.get("tire_code")
     item.tire_ply_rating = payload.get("tire_ply_rating")
     if "is_placeholder" in payload:

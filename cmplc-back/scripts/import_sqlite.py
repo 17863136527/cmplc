@@ -39,6 +39,7 @@ from services.classification import (  # noqa: E402
 from services.platforms import (  # noqa: E402
     DEFAULT_PLATFORMS, ensure_platforms_exist_sync, normalize_platform_value, parse_platform_list,
 )
+from services.rops import ROPS_COMPONENT_TYPE, normalize_rops_kind  # noqa: E402
 
 
 def source_type_configs(source: sqlite3.Connection) -> list[tuple[int, dict]]:
@@ -188,10 +189,14 @@ def import_database(source: sqlite3.Connection, session: Session, attachments: P
             platform=normalize_platform_value(row["platform"]) if "platform" in keys else None,
             manufacturer=row["manufacturer"] if "manufacturer" in keys else None,
             component_type=row["component_type"] if "component_type" in keys else None,
-            component_detail=row["component_detail"] if "component_detail" in keys else None,
+            component_detail=(
+                normalize_rops_kind(row["component_detail"])
+                if "component_detail" in keys and "component_type" in keys and row["component_type"] == ROPS_COMPONENT_TYPE
+                else (row["component_detail"] if "component_detail" in keys else None)
+            ),
             model_type=row["model_type"] if "model_type" in keys else None,
             model_variant=row["model_variant"] if "model_variant" in keys else None,
-            rops_kind=row["rops_kind"] if "rops_kind" in keys else None,
+            rops_kind=normalize_rops_kind(row["rops_kind"]) if "rops_kind" in keys else None,
             tire_code=row["tire_code"] if "tire_code" in keys else None,
             tire_ply_rating=row["tire_ply_rating"] if "tire_ply_rating" in keys else None,
             sort_order=row["sort_order"] or 0,

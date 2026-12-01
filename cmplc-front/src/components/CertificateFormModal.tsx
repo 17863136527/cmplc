@@ -78,6 +78,8 @@ export function CertificateFormModal({
   const isEmarkGlass = isEmark && form.category === "零部件证书" && form.component_type === "玻璃";
   const selectedPlatforms = parsePlatformList(form.platform);
   const availablePlatforms = Array.from(new Set([...platforms, ...selectedPlatforms]));
+  const availableRopsKinds = Array.from(new Set([...ropsKinds, ...(form.rops_kind ? [form.rops_kind] : [])]));
+  const availableEmarkRopsKinds = Array.from(new Set([...ropsKinds, ...(isEmarkRopsComponent && form.component_detail ? [form.component_detail] : [])]));
   // 非 emark 类型下，历史数据可能仍是“整机证书/零部件证书”，把当前值补进选项避免下拉显示空白
   const genericCategoryOptions = [...categories];
   if (!isEmark && form.category && !genericCategoryOptions.includes(form.category)) {
@@ -256,7 +258,7 @@ export function CertificateFormModal({
                 <label>ROPS种类 {requireMandatory && <span style={{ color: "var(--color-danger)" }}>*</span>}</label>
                 <select className="form-control select-control" value={form.rops_kind} onChange={(event) => updateForm({ rops_kind: event.target.value })} required={requireMandatory}>
                   <option value="">-- 选择ROPS种类 --</option>
-                  {ropsKinds.map((item) => <option key={item} value={item}>{item}</option>)}
+                  {availableRopsKinds.map((item) => <option key={item} value={item}>{item}</option>)}
                 </select>
               </div>
             )}
@@ -316,7 +318,7 @@ export function CertificateFormModal({
                     <label>ROPS种类 {requireMandatory && <span style={{ color: "var(--color-danger)" }}>*</span>}</label>
                     <select className="form-control select-control" value={form.component_detail} onChange={(event) => updateForm({ component_detail: event.target.value })} required={requireMandatory}>
                       <option value="">-- 选择ROPS种类 --</option>
-                      {ropsKinds.map((item) => <option key={item} value={item}>{item}</option>)}
+                      {availableEmarkRopsKinds.map((item) => <option key={item} value={item}>{item}</option>)}
                     </select>
                   </div>
                 )}
