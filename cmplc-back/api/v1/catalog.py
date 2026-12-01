@@ -5,7 +5,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from fastapi.responses import Response
-from pydantic import BaseModel
+from pydantic import BaseModel, model_validator
 from sqlalchemy.exc import DataError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -84,8 +84,14 @@ class PlaceholderComponentInput(BaseModel):
 
 
 class ChildLinks(BaseModel):
-    component_certificate_ids: list[int] = []
-    placeholder_components: list[PlaceholderComponentInput] = []
+    component_certificate_ids: list[int] | None = None
+    placeholder_components: list[PlaceholderComponentInput] | None = None
+
+    @model_validator(mode="after")
+    def require_at_least_one_field(self):
+        if self.component_certificate_ids is None and self.placeholder_components is None:
+            raise ValueError("必须显式提供 component_certificate_ids 或 placeholder_components。")
+        return self
 
 
 class ParentLinks(BaseModel):
@@ -247,10 +253,10 @@ async def update_links(certificate_id: int, body: ChildLinks, session: AsyncSess
         return await replace_child_links(
             session,
             certificate_id,
-            body.component_certificate_ids,
-            [item.model_dump() for item in body.placeholder_components],
+            body.component_certificate_ids or [],
+            [item.model_dump() for item in (body.placeholder_components or [])],
         )
-    except (RecordError, ValueError, DataError) as error:
+    except (RecordError, ValueError, IntegrityError, DataError) as error:
         _fail(error)
 
 

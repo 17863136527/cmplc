@@ -98,11 +98,31 @@ export function parseEmarkNumber(raw: string): ParsedEmarkNumber {
 
     if (rest.includes("*")) {
       const segs = rest.split("*").map((s) => s.replace(/^[-/\s]+|[-/\s]+$/g, "")).filter(Boolean);
-      if (segs.length >= 2) {
-        series = segs[0].toLowerCase();
-        approvalCore = segs[1].replace(/[^0-9a-z]/gi, "").toLowerCase() || null;
-        if (segs.length >= 3 && /^\d{1,3}$/.test(segs[2])) {
-          tailExt = segs[2];
+      const isAmendmentSeries = (token: string) => /^\d{2}(?:[/-]\d{1,2})?$/.test(token);
+      if (segs.length >= 3) {
+        if (isAmendmentSeries(segs[0])) {
+          series = segs[0].toLowerCase();
+          approvalCore = segs[1].replace(/[^0-9a-z]/gi, "").toLowerCase() || null;
+          if (/^\d{1,3}$/.test(segs[2])) {
+            tailExt = segs[2];
+          }
+        } else {
+          approvalCore = segs[0].replace(/[^0-9a-z]/gi, "").toLowerCase() || null;
+          if (/^\d{1,3}$/.test(segs[1])) {
+            tailExt = segs[1];
+          }
+        }
+      } else if (segs.length === 2) {
+        // 仅当第一段是标准2位/XX/YY修正系列且第二段像核心批准号（>=3位或含字母）时视为 series*core，
+        // 否则（如 E4*43R*1234*02 的 segs=["1234","02"]）视为 approvalCore*extension
+        if (isAmendmentSeries(segs[0]) && (segs[1].length >= 3 || /[a-z]/i.test(segs[1]))) {
+          series = segs[0].toLowerCase();
+          approvalCore = segs[1].replace(/[^0-9a-z]/gi, "").toLowerCase() || null;
+        } else {
+          approvalCore = segs[0].replace(/[^0-9a-z]/gi, "").toLowerCase() || null;
+          if (/^\d{1,3}$/.test(segs[1])) {
+            tailExt = segs[1];
+          }
         }
       } else if (segs.length === 1) {
         approvalCore = segs[0].replace(/[^0-9a-z]/gi, "").toLowerCase() || null;
@@ -344,10 +364,10 @@ export function inferComponentTypeFromText(lineText: string): string {
 // 从整机证书零部件列表中提取大E / 小e 编号（支持空格、括号、Ext/Rev 后缀）
 const EXT_SUFFIX_PATTERN = String.raw`(?:\s*\(?(?:Ext|Rev|Corr)\.?\s*\d{1,3}\)?)?`;
 const STRUCTURED_EMARK_PATTERNS: RegExp[] = [
-  // 小e 标准式：e24*167/2013*00001*00 | e1*2015/208*2018/829*00123*02 | e24*76/2014*3301 (Ext.01)
-  new RegExp(String.raw`(?:\(?[Ee]\s*\d{1,2}\)?\s*\*\s*\d{2,4}\/\d{2,4}(?:\*[0-9A-Za-z/]+){1,4}${EXT_SUFFIX_PATTERN})`, "g"),
-  // 大E 星号证书式：E4*43R01/06*1234*02 | E11*10R-05*9876*01 | E4*R43*01*1234*00
-  new RegExp(String.raw`(?:\(?[Ee]\s*\d{1,2}\)?\s*\*\s*(?:\d{1,3}R|R\d{1,3})[0-9A-Za-z/-]*(?:\*[0-9A-Za-z/-]+){1,3}${EXT_SUFFIX_PATTERN})`, "gi"),
+  // 小e 标准式（允许 * 两侧可选空白）：e24*167/2013*00001*00 | e24*76/2014*3301 * 02
+  new RegExp(String.raw`(?:\(?[Ee]\s*\d{1,2}\)?\s*\*\s*\d{2,4}\/\d{2,4}(?:\s*\*\s*[0-9A-Za-z/]+){1,4}${EXT_SUFFIX_PATTERN})`, "g"),
+  // 大E 星号证书式（允许 * 两侧可选空白）：E4*43R01/06*1234*02 | E11*10R-05*9876*01 | E4*R43*01*1234*00
+  new RegExp(String.raw`(?:\(?[Ee]\s*\d{1,2}\)?\s*\*\s*(?:\d{1,3}R|R\d{1,3})[0-9A-Za-z/-]*(?:\s*\*\s*[0-9A-Za-z/-]+){1,3}${EXT_SUFFIX_PATTERN})`, "gi"),
   // 大E 空格/横杠铭牌式：(E4) 43R-011234 | E4 106R-000512 Ext.01 | E1 10R-06 12345 | E13-112R-010234
   new RegExp(String.raw`(?:\(?[Ee]\s*\d{1,2}\)?[\s-]+(?:\d{1,3}R|R\d{1,3})[\s-]*\d{2}(?:[/-]\d{1,2})?[\s-]?\d{3,6}[A-Za-z]?${EXT_SUFFIX_PATTERN})`, "gi"),
   // 无国家码的 ECE 铭牌短号：43R-011234 | 106R-000512
@@ -365,6 +385,7 @@ function cleanExtractedToken(token: string): string {
     .replace(/^\d{1,3}[.)、]\s+/, "")
     .replace(/^[\s"'`“”‘’[{【《:：]+/, "")
     .replace(/[\s"'`“”‘’\]}】》,，;；。:：]+$/, "")
+    .replace(/\s*\*\s*/g, "*")
     .replace(/\s+/g, " ");
   // 仅当括号不成对时才剥除首尾圆括号，保留 (E4) 或 (Ext.02)
   if (cleaned.startsWith("(") && !cleaned.includes(")")) {
@@ -386,6 +407,27 @@ function isLikelyPlainCertificateCode(token: string): boolean {
   return /[A-Za-z0-9]/.test(cleaned) && /\d/.test(cleaned);
 }
 
+function extractStructuredFromSegment(segment: string): string[] {
+  const matchedSpans: Array<{ start: number; end: number; text: string }> = [];
+  for (const pattern of STRUCTURED_EMARK_PATTERNS) {
+    pattern.lastIndex = 0;
+    let match: RegExpExecArray | null;
+    while ((match = pattern.exec(segment)) !== null) {
+      const start = match.index;
+      const end = start + match[0].length;
+      const trailing = segment.slice(end);
+      // 若匹配后紧跟星号段说明发生截断，忽略该不完整匹配
+      if (/^\s*\*\s*[0-9A-Za-z]/.test(trailing)) continue;
+      const overlaps = matchedSpans.some((span) => !(end <= span.start || start >= span.end));
+      if (!overlaps) {
+        matchedSpans.push({ start, end, text: cleanExtractedToken(match[0]) });
+      }
+    }
+  }
+  matchedSpans.sort((a, b) => a.start - b.start);
+  return matchedSpans.map((span) => span.text).filter(Boolean);
+}
+
 /**
  * 从单条输入、逗号/换行列表、或直接复制的整机证书零部件表格中抽取证书编号与推断的零部件类型。
  */
@@ -399,52 +441,54 @@ export function extractCertificateEntriesFromText(raw: string): ExtractedNumberE
     if (!trimmedLine) continue;
 
     const inferredType = inferComponentTypeFromText(trimmedLine);
-    const matchedSpans: Array<{ start: number; end: number; text: string }> = [];
-
-    for (const pattern of STRUCTURED_EMARK_PATTERNS) {
-      pattern.lastIndex = 0;
-      let match: RegExpExecArray | null;
-      while ((match = pattern.exec(trimmedLine)) !== null) {
-        const start = match.index;
-        const end = start + match[0].length;
-        const overlaps = matchedSpans.some((span) => !(end <= span.start || start >= span.end));
-        if (!overlaps) {
-          matchedSpans.push({ start, end, text: cleanExtractedToken(match[0]) });
+    const rawCells = trimmedLine.split(/[\t,，;；]+/);
+    if (rawCells.length > 1) {
+      for (const rawCell of rawCells) {
+        const cellText = rawCell.trim();
+        if (!cellText) continue;
+        const structured = extractStructuredFromSegment(cellText);
+        if (structured.length > 0) {
+          for (const num of structured) {
+            results.push({
+              number: num,
+              inferredComponentType: inferredType || inferComponentTypeFromText(num),
+            });
+          }
+          continue;
         }
-      }
-    }
-
-    if (matchedSpans.length > 0) {
-      matchedSpans.sort((a, b) => a.start - b.start);
-      for (const span of matchedSpans) {
-        if (span.text) {
+        const cleaned = cleanExtractedToken(cellText);
+        if (isLikelyPlainCertificateCode(cleaned)) {
           results.push({
-            number: span.text,
-            inferredComponentType: inferredType || inferComponentTypeFromText(span.text),
+            number: cleaned,
+            inferredComponentType: inferredType || inferComponentTypeFromText(cleaned),
           });
         }
       }
       continue;
     }
 
-    // 非标准大E/小e结构时：按逗号/分号/Tab 拆分，兼容手工录入（如 e24*76*01、OECD-ROPS-4-2502、CERT-01）
-    const cells = trimmedLine.split(/[\t,，;；]+/).map(cleanExtractedToken).filter(Boolean);
-    const hasTableNoise = trimmedLine.includes("\t") || cells.length > 1 || /[\u4e00-\u9fff]/.test(trimmedLine);
-    if (!hasTableNoise && cells.length === 1) {
-      results.push({
-        number: cells[0],
-        inferredComponentType: inferredType || inferComponentTypeFromText(cells[0]),
-      });
+    const structured = extractStructuredFromSegment(trimmedLine);
+    if (structured.length > 0) {
+      for (const num of structured) {
+        results.push({
+          number: num,
+          inferredComponentType: inferredType || inferComponentTypeFromText(num),
+        });
+      }
       continue;
     }
 
-    for (const cell of cells) {
-      if (isLikelyPlainCertificateCode(cell)) {
-        results.push({
-          number: cell,
-          inferredComponentType: inferredType || inferComponentTypeFromText(cell),
-        });
-      }
+    const cleaned = cleanExtractedToken(trimmedLine);
+    if (!/[\u4e00-\u9fff]/.test(trimmedLine) && cleaned) {
+      results.push({
+        number: cleaned,
+        inferredComponentType: inferredType || inferComponentTypeFromText(cleaned),
+      });
+    } else if (isLikelyPlainCertificateCode(cleaned)) {
+      results.push({
+        number: cleaned,
+        inferredComponentType: inferredType || inferComponentTypeFromText(cleaned),
+      });
     }
   }
 

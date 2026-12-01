@@ -24,15 +24,20 @@ export function usePlatformManagement({
   setConfirmBusy,
 }: PlatformManagementOptions) {
   const handleAddPlatform = async (name: string): Promise<boolean> => {
+    let created: PlatformItem;
     try {
-      const created = await api.addPlatform(name);
-      await fetchData();
-      notify("success", "平台已添加", `“${created.name}”已加入可选平台列表。`);
-      return true;
+      created = await api.addPlatform(name);
     } catch (error) {
       notify("error", "添加平台失败", error instanceof Error ? error.message : String(error));
       return false;
     }
+    try {
+      await fetchData();
+      notify("success", "平台已添加", `“${created.name}”已加入可选平台列表。`);
+    } catch (error) {
+      notify("warning", "平台已添加，列表刷新失败", error instanceof Error ? error.message : String(error));
+    }
+    return true;
   };
 
   const handleDeletePlatform = (platform: PlatformItem) => {
@@ -49,12 +54,18 @@ export function usePlatformManagement({
         setConfirmBusy(true);
         try {
           await api.deletePlatform(platform.id);
-          if (selectedPlatform === platform.name) setSelectedPlatform("");
-          await fetchData();
-          setConfirmDialog(null);
-          notify("success", "平台已删除", `已从可选平台列表中移除“${platform.name}”。`);
         } catch (error) {
           notify("error", "删除平台失败", error instanceof Error ? error.message : String(error));
+          setConfirmBusy(false);
+          return;
+        }
+        try {
+          if (selectedPlatform.toLowerCase() === platform.name.toLowerCase()) setSelectedPlatform("");
+          setConfirmDialog(null);
+          await fetchData();
+          notify("success", "平台已删除", `已从可选平台列表中移除“${platform.name}”。`);
+        } catch (error) {
+          notify("warning", "平台已删除，列表刷新失败", error instanceof Error ? error.message : String(error));
         } finally {
           setConfirmBusy(false);
         }

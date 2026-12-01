@@ -146,4 +146,26 @@ describe("extractCertificateEntriesFromText (copied whole-machine component tabl
     ]);
     expect(isMultiEntryOrTableInput("e24*76/2014*3301*01")).toBe(false);
   });
+
+  it("handles spaces around asterisks without truncating and keeps plain codes on mixed lines", () => {
+    const entries = extractCertificateEntriesFromText("e24*76/2014*3301 * 02\tOECD-ROPS-4-2502");
+    expect(entries.map((item) => item.number)).toEqual([
+      "e24*76/2014*3301*02",
+      "OECD-ROPS-4-2502",
+    ]);
+  });
+
+  it("does not misclassify distinct UNECE approvals as version matches when series segment is omitted", () => {
+    const a = parseEmarkNumber("E4*43R*1234*02");
+    const b = parseEmarkNumber("E4*43R*5678*02");
+    expect(a.approvalCoreNoZero).toBe("1234");
+    expect(a.extension).toBe("02");
+    expect(b.approvalCoreNoZero).toBe("5678");
+    expect(b.extension).toBe("02");
+
+    const matches = matchSubordinateCertificates("E4*43R*1234*02", [
+      makeCert({ id: 501, name: "不同玻璃", number: "E4*43R*5678*02", component_type: "玻璃" }),
+    ]);
+    expect(matches.some((m) => m.matchKind === "version" || m.score >= 85)).toBe(false);
+  });
 });

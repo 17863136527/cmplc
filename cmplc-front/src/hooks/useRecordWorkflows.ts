@@ -74,6 +74,7 @@ export function useRecordWorkflows({
   const savedCertificate = useRef<Certificate | null>(null);
   const savedLinks = useRef<string | null>(null);
   const savedPairing = useRef<string | null>(null);
+  const mergedParentIdsRef = useRef<number[] | null>(null);
   const pairedIds = useMemo(() => createTirePairingMap(tirePairings), [tirePairings]);
 
   const selectedCertificateType = certificateTypes.find((item) => item.id === Number(certForm.type_id));
@@ -129,7 +130,7 @@ export function useRecordWorkflows({
         notify("warning", "请选择业务类型");
         return;
       }
-      const categoryRequired = enforceRequiredFields || Boolean(editingCert?.category.trim());
+      const categoryRequired = enforceRequiredFields || Boolean(editingCert?.category?.trim());
       if (isEacCertificateType(selectedCertificateType) && ((categoryRequired && !certForm.category.trim()) || !certForm.certificate_role)) {
         notify("warning", "请完善 EAC 分类与证书层级");
         return;
@@ -226,7 +227,7 @@ export function useRecordWorkflows({
         ? (certificates.find((item) => item.id === mergePlaceholder.id) ?? ({ id: mergePlaceholder.id, is_placeholder: true } as Certificate))
         : null;
       const currentCertificate = savedCertificate.current ?? editingCert ?? mergeTarget;
-      const certificate = toCertificatePayload(certForm, currentCertificate, finalFilePath);
+      const certificate = toCertificatePayload(certForm, currentCertificate, finalFilePath, selectedCertificateType);
       if (savedCertificate.current
         && isWholeCertificate(savedCertificate.current, selectedCertificateType) !== isWholeCertificate(certificate, selectedCertificateType)) {
         savedLinks.current = null;
@@ -250,8 +251,15 @@ export function useRecordWorkflows({
             component_type: item.component_type || null,
           }))
           : [];
-        const targetParentIds = !whole && mergePlaceholder
+        const baseMergedParentIds = !whole && mergePlaceholder
           ? Array.from(new Set([...(mergePlaceholder.parent_whole_ids ?? []), ...certForm.parent_whole_ids]))
+          : mergedParentIdsRef.current;
+        if (!whole && mergePlaceholder) {
+          mergedParentIdsRef.current = baseMergedParentIds;
+          setCertForm((current) => ({ ...current, parent_whole_ids: baseMergedParentIds ?? [] }));
+        }
+        const targetParentIds = !whole
+          ? Array.from(new Set([...(baseMergedParentIds ?? []), ...certForm.parent_whole_ids]))
           : certForm.parent_whole_ids;
         const linksKey = JSON.stringify([
           savedCertificateId,
@@ -297,6 +305,7 @@ export function useRecordWorkflows({
       notify("success", toastTitle, toastDetail);
       setEditingCert(null);
       savedCertificate.current = null;
+      mergedParentIdsRef.current = null;
       try {
         await fetchData();
         await refreshCertificateNumberConflicts();
@@ -454,6 +463,7 @@ export function useRecordWorkflows({
       savedCertificate.current = null;
       savedLinks.current = null;
       savedPairing.current = null;
+      mergedParentIdsRef.current = null;
       setEditingCert(certificate);
       setCertForm(createCertificateForm(certificate, {
         relatedComponentIds: getLinkedComponentCertificates(certificate.id).map((item) => item.id).filter((id): id is number => typeof id === "number"),
@@ -520,6 +530,7 @@ export function useRecordWorkflows({
       savedCertificate.current = null;
       savedLinks.current = null;
       savedPairing.current = null;
+      mergedParentIdsRef.current = null;
       setEditingCert(null);
       setCertForm(createCertificateForm());
       setShowAddCert(true);

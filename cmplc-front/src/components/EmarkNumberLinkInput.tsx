@@ -131,6 +131,7 @@ export function EmarkNumberLinkInput({
         alreadySelected: [],
         addedPlaceholders: [],
         rejectedWhole: [],
+        ambiguousMatches: [],
         duplicateCount: 0,
       });
     }
@@ -141,6 +142,7 @@ export function EmarkNumberLinkInput({
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.nativeEvent.isComposing || event.keyCode === 229) return;
     if (showDropdown && suggestions.length > 0) {
       if (event.key === "ArrowDown") {
         event.preventDefault();
@@ -173,6 +175,7 @@ export function EmarkNumberLinkInput({
     lastResult.matchedExisting.length > 0
     || lastResult.addedPlaceholders.length > 0
     || lastResult.rejectedWhole.length > 0
+    || lastResult.ambiguousMatches.length > 0
     || lastResult.alreadySelected.length > 0
     || lastResult.duplicateCount > 0
   );
@@ -341,6 +344,11 @@ export function EmarkNumberLinkInput({
             {lastResult.rejectedWhole.length > 0 && (
               <span className="feedback-pill danger">
                 已跳过 {lastResult.rejectedWhole.length} 条整机/自身编号（不可关联）：{lastResult.rejectedWhole.map((item) => item.number).join("、")}
+              </span>
+            )}
+            {lastResult.ambiguousMatches.length > 0 && (
+              <span className="feedback-pill danger">
+                {lastResult.ambiguousMatches.length} 条编号存在多条历史重号，请在输入框下拉手动选择：{lastResult.ambiguousMatches.map((item) => item.number).join("、")}
               </span>
             )}
             {(lastResult.alreadySelected.length > 0 || lastResult.duplicateCount > 0) && (

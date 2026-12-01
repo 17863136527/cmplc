@@ -32,15 +32,20 @@ def upgrade() -> None:
     if existing_coc is not None:
         return
 
-    by_name = connection.scalar(
-        sa.select(certificate_types.c.id).where(certificate_types.c.name == "整机COC文件").limit(1)
-    )
+    by_name = connection.execute(
+        sa.select(certificate_types.c.id, certificate_types.c.kind)
+        .where(sa.func.lower(certificate_types.c.name) == "整机coc文件")
+        .limit(1)
+    ).first()
     if by_name is not None:
-        connection.execute(
-            sa.update(certificate_types)
-            .where(certificate_types.c.id == by_name)
-            .values(kind="coc")
-        )
+        row_id, row_kind = by_name
+        # 绝不覆盖已被占用为其他内置类型（如 emark/rops/eac）的 kind，避免破坏既有证书分类语义
+        if not (row_kind or "").strip():
+            connection.execute(
+                sa.update(certificate_types)
+                .where(certificate_types.c.id == row_id)
+                .values(kind="coc")
+            )
         return
 
     connection.execute(

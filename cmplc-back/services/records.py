@@ -1,6 +1,7 @@
 from datetime import datetime
 
 from sqlalchemy import delete, func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -142,9 +143,11 @@ def is_emark_type(certificate_type: CertificateType | None) -> bool:
 
 def placeholder_certificate_name(number: str, component_type: str | None = None) -> str:
     clean_type = (component_type or "").strip()
-    if clean_type:
-        return f"{clean_type}（{number}）"
-    return f"待补充证书（{number}）"
+    prefix = f"{clean_type}（" if clean_type else "待补充证书（"
+    suffix = "）"
+    max_number_len = max(1, 255 - len(prefix) - len(suffix))
+    trimmed_number = number[:max_number_len]
+    return f"{prefix}{trimmed_number}{suffix}"[:255]
 
 
 def validate_certificate(
@@ -480,6 +483,8 @@ async def replace_child_links(
         seen_normalized: set[str] = set()
         for entry in pending_items:
             raw_number = str(entry.get("number") or "").strip()
+            if len(raw_number) > 255:
+                raise RecordError("证书编号长度不能超过 255 个字符。")
             normalized = normalize_certificate_number(raw_number)
             if not normalized or normalized in seen_normalized:
                 continue
@@ -496,6 +501,8 @@ async def replace_child_links(
                 linked_existing.append({"id": existing.id, "number": existing.number, "name": existing.name})
                 continue
             component_type = (str(entry.get("component_type") or "").strip()) or None
+            if component_type and len(component_type) > 128:
+                raise RecordError("零部件类型长度不能超过 128 个字符。")
             placeholder = Certificate(
                 name=placeholder_certificate_name(raw_number, component_type),
                 number=raw_number,
@@ -511,9 +518,24 @@ async def replace_child_links(
                 is_placeholder=True,
                 sort_order=0,
             )
-            placeholder.certificate_type = whole.certificate_type
-            session.add(placeholder)
-            await session.flush()
+            try:
+                async with session.begin_nested():
+                    session.add(placeholder)
+                    placeholder.certificate_type = whole.certificate_type
+                    await session.flush()
+            except IntegrityError:
+                winner = await session.scalar(
+                    select(Certificate)
+                    .options(selectinload(Certificate.certificate_type))
+                    .where(Certificate.normalized_number == normalized)
+                )
+                if winner is None:
+                    raise
+                validate_link_categories(whole, winner)
+                if winner.id not in final_ids:
+                    final_ids.append(winner.id)
+                linked_existing.append({"id": winner.id, "number": winner.number, "name": winner.name})
+                continue
             final_ids.append(placeholder.id)
             created_placeholders.append({"id": placeholder.id, "number": placeholder.number, "name": placeholder.name})
 

@@ -29,6 +29,7 @@ export interface NumberBatchResolution {
   alreadySelected: Certificate[];
   addedPlaceholders: PendingPlaceholderItem[];
   rejectedWhole: Array<{ number: string; certificate: Certificate }>;
+  ambiguousMatches: Array<{ number: string; candidates: Certificate[] }>;
   duplicateCount: number;
 }
 
@@ -53,14 +54,16 @@ export function resolveComponentNumberBatch(params: {
   const { rawInput, allCertificates, editingCertificateId, selectedIds, pendingPlaceholders } = params;
   const entries = extractCertificateEntriesFromText(rawInput);
 
-  const byNormalized = new Map<string, Certificate>();
+  const byNormalized = new Map<string, Certificate[]>();
   const parsedSubordinates: Array<{ certificate: Certificate; parsed: ReturnType<typeof parseEmarkNumber> }> = [];
 
   for (const cert of allCertificates) {
     if (typeof cert.id !== "number") continue;
     const normalized = normalizeCertificateNumber(cert.number);
-    if (normalized && !byNormalized.has(normalized)) {
-      byNormalized.set(normalized, cert);
+    if (normalized) {
+      const bucket = byNormalized.get(normalized);
+      if (bucket) bucket.push(cert);
+      else byNormalized.set(normalized, [cert]);
     }
     if (!isWholeCertificate(cert) && cert.id !== editingCertificateId) {
       parsedSubordinates.push({ certificate: cert, parsed: parseEmarkNumber(cert.number) });
@@ -76,6 +79,7 @@ export function resolveComponentNumberBatch(params: {
   const alreadySelected: Certificate[] = [];
   const addedPlaceholders: PendingPlaceholderItem[] = [];
   const rejectedWhole: Array<{ number: string; certificate: Certificate }> = [];
+  const ambiguousMatches: Array<{ number: string; candidates: Certificate[] }> = [];
   let duplicateCount = 0;
 
   const seenInBatch = new Set<string>();
@@ -90,19 +94,27 @@ export function resolveComponentNumberBatch(params: {
     }
     seenInBatch.add(normalized);
 
-    const exact = byNormalized.get(normalized);
-    if (exact && typeof exact.id === "number") {
-      if (exact.id === editingCertificateId || isWholeCertificate(exact)) {
-        rejectedWhole.push({ number: rawNumber, certificate: exact });
+    const exactMatches = byNormalized.get(normalized);
+    if (exactMatches && exactMatches.length > 0) {
+      const eligibleSubordinates = exactMatches.filter(
+        (item) => typeof item.id === "number" && item.id !== editingCertificateId && !isWholeCertificate(item),
+      );
+      if (eligibleSubordinates.length === 1) {
+        const exact = eligibleSubordinates[0];
+        if (selectedSet.has(exact.id!)) {
+          alreadySelected.push(exact);
+        } else {
+          selectedSet.add(exact.id!);
+          nextSelectedIds.push(exact.id!);
+          matchedExisting.push(exact);
+        }
         continue;
       }
-      if (selectedSet.has(exact.id)) {
-        alreadySelected.push(exact);
-      } else {
-        selectedSet.add(exact.id);
-        nextSelectedIds.push(exact.id);
-        matchedExisting.push(exact);
+      if (eligibleSubordinates.length > 1) {
+        ambiguousMatches.push({ number: rawNumber, candidates: eligibleSubordinates });
+        continue;
       }
+      rejectedWhole.push({ number: rawNumber, certificate: exactMatches[0] });
       continue;
     }
 
@@ -131,6 +143,7 @@ export function resolveComponentNumberBatch(params: {
     alreadySelected,
     addedPlaceholders,
     rejectedWhole,
+    ambiguousMatches,
     duplicateCount,
   };
 }

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, describe, expect, it } from "vitest";
@@ -120,5 +120,15 @@ describe("EmarkNumberLinkInput", () => {
     await user.click(screen.getByRole("button", { name: /改绑已有：E4\*43R01\/06\*1234\*01/ }));
     expect(screen.getByTestId("selected-ids").textContent).toBe("11,12");
     expect(screen.queryByText("E4*43R01/08*1234*02")).toBeNull();
+  });
+
+  it("ignores Enter while IME composition is active", async () => {
+    const user = userEvent.setup();
+    render(<Harness certs={[makeCert({ id: 11, name: "前照灯", number: "e24*76/2014*3301*01", component_type: "灯具" })]} />);
+    const input = screen.getByLabelText("输入零部件证书编号") as HTMLTextAreaElement;
+    await user.type(input, "qian");
+    fireEvent.keyDown(input, { key: "Enter", isComposing: true, keyCode: 229 });
+    expect(input.value).toBe("qian");
+    expect(screen.getByTestId("selected-ids").textContent).toBe("");
   });
 });

@@ -288,6 +288,12 @@ export default function App() {
     setConfirmBusy,
   });
 
+  const resetCertificateFilters = () => {
+    setSearchQuery(""); setSelectedType(""); setSelectedEmarkCategory("");
+    setSelectedComponentType(""); setSelectedComponentDetail(""); setSelectedRopsKind("");
+    setSelectedPlatform(""); setAnnualReviewFocus(false); setPlaceholderOnly(false); setCertificatePage(1);
+  };
+
   const changeTab = (tab: AppTab) => {
     setActiveTab(tab);
     setSearchQuery("");
@@ -332,8 +338,8 @@ export default function App() {
               onShowCertificates={() => changeTab("certificates")}
               onOpenRegulation={setViewingReg}
               onOpenCertificate={setViewingCert}
-              onShowAnnualReviews={() => { changeTab("certificates"); setAnnualReviewFocus(true); setPlaceholderOnly(false); setCertificatePage(1); }}
-              onShowPlaceholders={() => { changeTab("certificates"); setPlaceholderOnly(true); setAnnualReviewFocus(false); setCertificatePage(1); }}
+              onShowAnnualReviews={() => { resetCertificateFilters(); changeTab("certificates"); setAnnualReviewFocus(true); }}
+              onShowPlaceholders={() => { resetCertificateFilters(); changeTab("certificates"); setPlaceholderOnly(true); }}
             />
           )}
 
@@ -435,11 +441,7 @@ export default function App() {
               onSelectedRopsKindChange={(value) => { setSelectedRopsKind(value); setCertificatePage(1); }}
               onSelectedPlatformChange={(value) => { setSelectedPlatform(value); setCertificatePage(1); }}
               onPlaceholderOnlyChange={(value) => { setPlaceholderOnly(value); setCertificatePage(1); }}
-              onClearFilters={() => {
-                setSearchQuery(""); setSelectedType(""); setSelectedEmarkCategory("");
-                setSelectedComponentType(""); setSelectedComponentDetail(""); setSelectedRopsKind("");
-                setSelectedPlatform(""); setAnnualReviewFocus(false); setPlaceholderOnly(false); setCertificatePage(1);
-              }}
+              onClearFilters={resetCertificateFilters}
               onToggleVisibleCertificates={toggleVisibleCertificates}
               onExportSelectionPackage={handleExportSelectionPackage}
               onClearPackageSelection={clearPackageSelection}

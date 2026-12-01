@@ -136,6 +136,13 @@ def import_database(source: sqlite3.Connection, session: Session, attachments: P
         session.flush()
 
     ensure_platforms_exist_sync(session, DEFAULT_PLATFORMS)
+    if "platforms" in tables:
+        source_platforms = [
+            row["name"]
+            for row in source.execute("SELECT name FROM platforms ORDER BY sort_order, id")
+            if row["name"]
+        ]
+        ensure_platforms_exist_sync(session, source_platforms)
 
     type_map: dict[int, int] = {}
     for source_id, config in configs:
@@ -199,6 +206,7 @@ def import_database(source: sqlite3.Connection, session: Session, attachments: P
             rops_kind=normalize_rops_kind(row["rops_kind"]) if "rops_kind" in keys else None,
             tire_code=row["tire_code"] if "tire_code" in keys else None,
             tire_ply_rating=row["tire_ply_rating"] if "tire_ply_rating" in keys else None,
+            is_placeholder=bool(row["is_placeholder"]) if "is_placeholder" in keys else False,
             sort_order=row["sort_order"] or 0,
         )
         session.add(item)

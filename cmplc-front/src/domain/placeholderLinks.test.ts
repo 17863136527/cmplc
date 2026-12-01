@@ -78,4 +78,24 @@ describe("placeholderLinks domain", () => {
     expect(result.nextPending[1].component_type).toBe("后视镜");
     expect(result.nextPending[1].similarCandidates).toEqual([]);
   });
+
+  it("does not silently bind ambiguous legacy duplicates and ignores conflicting whole record when one subordinate exists", () => {
+    const subA = makeCert({ id: 101, number: "DUP-001", name: "部件A" });
+    const subB = makeCert({ id: 102, number: "dup-001", name: "部件B" });
+    const wholeDup = makeCert({ id: 201, number: "MIX-001", category: "整机证书", name: "整机冲突" });
+    const subMix = makeCert({ id: 202, number: "mix-001", category: "零部件证书", name: "合法部件" });
+
+    const res = resolveComponentNumberBatch({
+      rawInput: "DUP-001\nMIX-001",
+      allCertificates: [wholeDup, subA, subB, subMix],
+      editingCertificateId: 99,
+      selectedIds: [],
+      pendingPlaceholders: [],
+    });
+
+    expect(res.nextSelectedIds).toEqual([202]);
+    expect(res.ambiguousMatches).toHaveLength(1);
+    expect(res.ambiguousMatches[0].candidates.map((item) => item.id)).toEqual([101, 102]);
+    expect(res.rejectedWhole).toEqual([]);
+  });
 });

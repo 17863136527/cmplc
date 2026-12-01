@@ -10,7 +10,7 @@ import { Icons } from "../icons";
 import { CertificateRelationPicker } from "./CertificateRelationPicker";
 import { EmarkNumberLinkInput } from "./EmarkNumberLinkInput";
 import { normalizeDateYear, normalizePastedDate } from "../utils/date";
-import { parsePlatformList, serializePlatformList } from "../utils/platforms";
+import { mergePlatformOptions, parsePlatformList, serializePlatformList } from "../utils/platforms";
 
 type CertificateFormModalProps = {
   saving?: boolean;
@@ -77,8 +77,8 @@ export function CertificateFormModal({
   const isEmarkTire = isEmark && form.category === "零部件证书" && form.component_type === "轮胎";
   const isEmarkRopsComponent = isEmark && form.category === "零部件证书" && form.component_type === "翻车保护结构(ROPS)";
   const isEmarkGlass = isEmark && form.category === "零部件证书" && form.component_type === "玻璃";
-  const selectedPlatforms = parsePlatformList(form.platform);
-  const availablePlatforms = Array.from(new Set([...platforms, ...selectedPlatforms]));
+  const selectedPlatforms = parsePlatformList(form.platform, platforms);
+  const availablePlatforms = mergePlatformOptions(platforms, selectedPlatforms);
   const availableRopsKinds = Array.from(new Set([...ropsKinds, ...(form.rops_kind ? [form.rops_kind] : [])]));
   const availableEmarkRopsKinds = Array.from(new Set([...ropsKinds, ...(isEmarkRopsComponent && form.component_detail ? [form.component_detail] : [])]));
   // 非 emark 类型下，历史数据可能仍是“整机证书/零部件证书”，把当前值补进选项避免下拉显示空白
@@ -170,7 +170,7 @@ export function CertificateFormModal({
                     <EacCategoryInput
                       value={form.category}
                       tags={eacCategoryTags}
-                      required={isCreating || Boolean(editingCertificate?.category.trim())}
+                      required={isCreating || Boolean(editingCertificate?.category?.trim())}
                       onChange={(category) => updateForm({ category })}
                     />
                   ) : <select
@@ -215,12 +215,12 @@ export function CertificateFormModal({
                           <label key={platform} className="platform-option">
                             <input
                               type="checkbox"
-                              checked={selectedPlatforms.includes(platform)}
+                              checked={selectedPlatforms.some((item) => item.toLowerCase() === platform.toLowerCase())}
                               onChange={(event) => {
                                 const next = event.target.checked
                                   ? [...selectedPlatforms, platform]
-                                  : selectedPlatforms.filter((item) => item !== platform);
-                                updateForm({ platform: serializePlatformList(next) });
+                                  : selectedPlatforms.filter((item) => item.toLowerCase() !== platform.toLowerCase());
+                                updateForm({ platform: serializePlatformList(next, platforms) });
                               }}
                             />
                             <span>{platform}</span>

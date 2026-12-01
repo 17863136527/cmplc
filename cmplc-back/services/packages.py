@@ -4,7 +4,7 @@ import uuid
 import zipfile
 from datetime import datetime
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -25,7 +25,7 @@ from services.attachments import register_attachment, require_attachment
 from services.package_limits import PackageReader
 from services.pairings import import_pairings, lock_pairings, validate_pairings
 from services.storage import storage
-from services.classification import classification_payload, is_eac_type, remember_eac_category, tag_insert_statement
+from services.classification import classification_payload, is_eac_type, is_whole_certificate, remember_eac_category, tag_insert_statement
 from services.platforms import ensure_platforms_exist, parse_platform_list
 
 
@@ -283,9 +283,17 @@ async def import_selection_package(session: AsyncSession, raw: bytes) -> dict:
                         else:
                             body["file_path"] = existing.file_path
                             body["file_name"] = existing.file_name
+                        previous_whole = is_whole_certificate(existing)
                         apply_certificate(existing, body)
                         existing.certificate_type = certificate_type
                         await session.flush()
+                        if previous_whole != is_whole_certificate(existing):
+                            invalid_direction = (
+                                CertificateLink.component_certificate_id
+                                if is_whole_certificate(existing)
+                                else CertificateLink.whole_certificate_id
+                            )
+                            await session.execute(delete(CertificateLink).where(invalid_direction == existing.id))
                         await remember_eac_category(session, existing, certificate_type)
                         await ensure_platforms_exist(session, parse_platform_list(existing.platform))
                         if package_id is not None:

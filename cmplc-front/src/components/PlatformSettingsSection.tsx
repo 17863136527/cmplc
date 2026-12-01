@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { Icons } from "../icons";
 import type { PlatformItem } from "../types";
-import { PLATFORM_ALIASES, PLATFORM_SEPARATOR_RE } from "../utils/platforms";
+import { getPlatformAliasTarget, PLATFORM_SEPARATOR_RE } from "../utils/platforms";
 
 type PlatformSettingsSectionProps = {
   platforms: PlatformItem[];
@@ -25,11 +25,11 @@ export function PlatformSettingsSection({
     if (!trimmed) return "请输入平台名称。";
     if (trimmed.length > 64) return "平台名称不能超过 64 个字符。";
     if (PLATFORM_SEPARATOR_RE.test(trimmed)) return "平台名称不能包含顿号或逗号。";
-    if (trimmed in PLATFORM_ALIASES) {
-      const target = PLATFORM_ALIASES[trimmed];
-      return `“${trimmed}”已更名为“${target}”，请直接使用“${target}”。`;
+    const aliasTarget = getPlatformAliasTarget(trimmed);
+    if (aliasTarget) {
+      return `“${trimmed}”已更名为“${aliasTarget}”，请直接使用“${aliasTarget}”。`;
     }
-    if (platforms.some((item) => item.name === trimmed)) {
+    if (platforms.some((item) => item.name.toLowerCase() === trimmed.toLowerCase())) {
       return `平台“${trimmed}”已存在。`;
     }
     return null;

@@ -108,7 +108,6 @@ export const applyCertificateTypeChange = (
     return {
       ...form,
       type_id: typeId,
-      category: isCoc ? "" : form.category,
       certificate_role: isEac && !form.certificate_role
         ? (isWholeCertificateCategory(form.category) ? "whole" : "component")
         : form.certificate_role,
@@ -150,12 +149,13 @@ export const toCertificatePayload = (
   form: CertificateFormState,
   editingCertificate: Certificate | null,
   filePath: string | null,
+  selectedType?: Pick<CertificateType, "kind" | "name">,
 ): Certificate => ({
   id: editingCertificate?.id,
   name: form.name.trim(),
   number: form.number.trim(),
   type_id: Number(form.type_id),
-  category: form.category,
+  category: isCocCertificateType(selectedType) ? "" : form.category,
   business_type: form.business_type || null,
   certificate_role: form.certificate_role || null,
   issue_date: form.issue_date || null,

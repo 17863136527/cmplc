@@ -20,7 +20,11 @@ export function useAppData() {
       const types = await api.getCertificateTypes();
       setCertificateTypes(types);
       setEacCategoryTags(await api.getEacCategoryTags());
-      setPlatforms(await api.getPlatforms());
+      try {
+        setPlatforms(await api.getPlatforms());
+      } catch (platformError) {
+        console.error("Failed to load platforms", platformError);
+      }
 
       const certs = await api.getCertificates();
       setCertificates(certs);
