@@ -362,7 +362,7 @@ export function CertificateFormModal({
               </div>
             )}
 
-            {isEmarkWhole && (
+            {isEmarkWhole ? (
               <EmarkNumberLinkInput
                 allCertificates={allCertificatesForMatching}
                 editingCertificateId={editingCertificate?.id}
@@ -372,6 +372,11 @@ export function CertificateFormModal({
                   related_component_ids: nextSelectedIds,
                   pending_placeholders: nextPending,
                 })}
+                onUnlinkSelected={(certificateId) => onFormChange((current) => ({
+                  ...current,
+                  related_component_ids: current.related_component_ids.filter((id) => id !== certificateId),
+                }))}
+                onClearSelected={() => updateForm({ related_component_ids: [] })}
                 onUpdatePlaceholderType={(key, componentType) => onFormChange((current) => ({
                   ...current,
                   pending_placeholders: current.pending_placeholders.map((item) => (
@@ -391,18 +396,18 @@ export function CertificateFormModal({
                 }))}
                 onClearPlaceholders={() => updateForm({ pending_placeholders: [] })}
               />
+            ) : (
+              <CertificateRelationPicker
+                key={isWhole ? "children" : "parents"}
+                label={isWhole ? "关联下属证书" : "归属整机 / 整车证书"}
+                options={(isWhole ? subordinateOptions : wholeOptions).filter((item) => item.id !== editingCertificate?.id)}
+                selectedIds={isWhole ? form.related_component_ids : form.parent_whole_ids}
+                platforms={platforms}
+                onChange={(ids) => onFormChange((current) => isWholeCertificate(current, selectedType)
+                  ? { ...current, related_component_ids: ids }
+                  : { ...current, parent_whole_ids: ids })}
+              />
             )}
-
-            <CertificateRelationPicker
-              key={isWhole ? "children" : "parents"}
-              label={isWhole ? "关联下属证书" : "归属整机 / 整车证书"}
-              options={(isWhole ? subordinateOptions : wholeOptions).filter((item) => item.id !== editingCertificate?.id)}
-              selectedIds={isWhole ? form.related_component_ids : form.parent_whole_ids}
-              platforms={platforms}
-              onChange={(ids) => onFormChange((current) => isWholeCertificate(current, selectedType)
-                ? { ...current, related_component_ids: ids }
-                : { ...current, parent_whole_ids: ids })}
-            />
 
             <div className="form-row">
               <div className="form-group">

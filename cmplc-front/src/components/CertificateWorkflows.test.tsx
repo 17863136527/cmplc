@@ -81,6 +81,22 @@ describe("certificate form workflows", () => {
 
     expect(screen.getByDisplayValue("落物保护结构(FOPS)")).toBeTruthy();
     expect(screen.queryByDisplayValue("-- 选择ROPS种类 --")).toBeNull();
+    expect(screen.getByLabelText("归属整机 / 整车证书搜索")).toBeTruthy();
+  });
+
+  it("replaces legacy subordinate picker with unified emark quick link section on emark whole certificates", () => {
+    render(
+      <CertificateFormHarness
+        initialForm={{
+          ...createCertificateForm(),
+          type_id: "1",
+          category: "整机证书",
+        }}
+      />,
+    );
+
+    expect(screen.getByLabelText("输入零部件证书编号")).toBeTruthy();
+    expect(screen.queryByLabelText("关联下属证书搜索")).toBeNull();
   });
 
   it("requires a ROPS kind and clears component-only values when the type changes", async () => {
