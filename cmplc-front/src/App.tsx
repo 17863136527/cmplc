@@ -15,7 +15,6 @@ import { AppHeader, PageToolbar } from "./components/AppHeader";
 import { ToastViewport } from "./components/ToastViewport";
 import {
   CERTIFICATE_CATEGORIES,
-  PLATFORMS,
   REGULATION_CATEGORIES,
   ROPS_KIND_OPTIONS,
   type AppTab,
@@ -31,6 +30,7 @@ import { useRecordWorkflows } from "./hooks/useRecordWorkflows";
 import { useDataTransfers } from "./hooks/useDataTransfers";
 import { useActionFeedback } from "./hooks/useActionFeedback";
 import { useAnnualReviewWorkflows } from "./hooks/useAnnualReviewWorkflows";
+import { usePlatformManagement } from "./hooks/usePlatformManagement";
 import { DEFAULT_PAGE_SIZE } from "./utils/pagination";
 import "./App.css";
 
@@ -42,6 +42,7 @@ export default function App() {
     certificateTypes,
     eacCategoryTags,
     setEacCategoryTags,
+    platforms,
     certificateLinks,
     tirePairings,
     annualReviewRecords,
@@ -131,8 +132,17 @@ export default function App() {
 
   const categoriesList = CERTIFICATE_CATEGORIES;
   const regCategoriesList = REGULATION_CATEGORIES;
-  const platformsList = PLATFORMS;
+  const platformsList = platforms.map((item) => item.name);
   const ropsKindOptions = ROPS_KIND_OPTIONS;
+
+  const { handleAddPlatform, handleDeletePlatform } = usePlatformManagement({
+    selectedPlatform,
+    setSelectedPlatform,
+    fetchData: () => fetchData(true),
+    notify,
+    setConfirmDialog,
+    setConfirmBusy,
+  });
 
   const { themeMode, handleThemeChange } = useTheme();
 
@@ -454,12 +464,15 @@ export default function App() {
           {activeTab === "settings" && (
             <SettingsView
               certificateTypes={certificateTypes}
+              platforms={platforms}
               numberConflicts={numberConflicts}
               themeMode={themeMode}
               onThemeChange={handleThemeChange}
               onNewType={openNewTypeModal}
               onEditType={handleEditType}
               onDeleteType={handleDeleteType}
+              onAddPlatform={handleAddPlatform}
+              onDeletePlatform={handleDeletePlatform}
               onImportPackage={handleImportPackage}
               onEditConflictCertificate={(id) => {
                 const certificate = certificates.find((item) => item.id === id);

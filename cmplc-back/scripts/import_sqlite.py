@@ -36,6 +36,9 @@ from services.storage import storage  # noqa: E402
 from services.classification import (  # noqa: E402
     classification_payload, is_eac_type, tag_insert_statement,
 )
+from services.platforms import (  # noqa: E402
+    DEFAULT_PLATFORMS, ensure_platforms_exist_sync, normalize_platform_value, parse_platform_list,
+)
 
 
 def source_type_configs(source: sqlite3.Connection) -> list[tuple[int, dict]]:
@@ -131,6 +134,8 @@ def import_database(source: sqlite3.Connection, session: Session, attachments: P
             )
         session.flush()
 
+    ensure_platforms_exist_sync(session, DEFAULT_PLATFORMS)
+
     type_map: dict[int, int] = {}
     for source_id, config in configs:
         existing = session.scalar(select(CertificateType).where(CertificateType.name == config["name"]))
@@ -180,7 +185,7 @@ def import_database(source: sqlite3.Connection, session: Session, attachments: P
             file_path=file_path,
             file_name=file_name,
             notes=row["notes"],
-            platform=row["platform"] if "platform" in keys else None,
+            platform=normalize_platform_value(row["platform"]) if "platform" in keys else None,
             manufacturer=row["manufacturer"] if "manufacturer" in keys else None,
             component_type=row["component_type"] if "component_type" in keys else None,
             component_detail=row["component_detail"] if "component_detail" in keys else None,
@@ -195,6 +200,7 @@ def import_database(source: sqlite3.Connection, session: Session, attachments: P
         session.flush()
         if is_eac_type(certificate_type) and item.category.strip():
             session.execute(tag_insert_statement(item.category, session.bind.dialect.name))
+        ensure_platforms_exist_sync(session, parse_platform_list(item.platform))
         cert_map[row["id"]] = item.id
 
     if "eac_category_tags" in tables:

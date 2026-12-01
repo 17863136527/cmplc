@@ -47,6 +47,7 @@ from services.attachments import register_attachment, require_attachment
 from services.package_limits import PackageLimitError
 from core.config import settings
 from services.classification import list_eac_categories
+from services.platforms import create_platform, delete_platform, list_platforms
 
 router = APIRouter()
 
@@ -100,6 +101,10 @@ class SelectionBody(BaseModel):
     regulation_ids: list[int] = []
 
 
+class PlatformBody(BaseModel):
+    name: str
+
+
 @router.get("/me")
 async def me(user: dict = Depends(get_current_user)):
     return {
@@ -123,6 +128,38 @@ async def get_certificate_category_tags(
     _: dict = Depends(get_current_user),
 ):
     return await list_eac_categories(session)
+
+
+@router.get("/platforms")
+async def get_platforms(
+    session: AsyncSession = Depends(get_db),
+    _: dict = Depends(get_current_user),
+):
+    return await list_platforms(session)
+
+
+@router.post("/platforms")
+async def add_platform(
+    body: PlatformBody,
+    session: AsyncSession = Depends(get_db),
+    _: dict = Depends(require_editor),
+):
+    try:
+        return await create_platform(session, body.name)
+    except (RecordError, ValueError, IntegrityError, DataError) as error:
+        _fail(error)
+
+
+@router.delete("/platforms/{platform_id}")
+async def remove_platform(
+    platform_id: int,
+    session: AsyncSession = Depends(get_db),
+    _: dict = Depends(require_editor),
+):
+    try:
+        await delete_platform(session, platform_id)
+    except (RecordError, ValueError, DataError) as error:
+        _fail(error)
 
 
 @router.post("/certificate-types")

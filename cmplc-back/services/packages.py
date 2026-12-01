@@ -26,6 +26,7 @@ from services.package_limits import PackageReader
 from services.pairings import import_pairings, lock_pairings, validate_pairings
 from services.storage import storage
 from services.classification import classification_payload, is_eac_type, remember_eac_category, tag_insert_statement
+from services.platforms import ensure_platforms_exist, parse_platform_list
 
 
 def _flat_name(file_name: str | None, object_key: str) -> str:
@@ -129,6 +130,9 @@ async def build_selection_package(session: AsyncSession, certificate_ids: list[i
                 item.category.strip() for item in certificates
                 if is_eac_type(item.certificate_type) and item.category.strip()
             }),
+            "platforms": list(dict.fromkeys(
+                name for item in certificates for name in parse_platform_list(item.platform)
+            )),
             "regulations": [public_regulation(item) for item in regulations],
             "attachments": attachments,
             "certificate_links": [
@@ -185,6 +189,10 @@ async def import_selection_package(session: AsyncSession, raw: bytes) -> dict:
                 raise ValueError("分享包字段格式错误: eac_category_tags")
             for label in tags:
                 await session.execute(tag_insert_statement(label, session.bind.dialect.name))
+            manifest_platforms = manifest.get("platforms") or []
+            if not isinstance(manifest_platforms, list) or any(not isinstance(name, str) for name in manifest_platforms):
+                raise ValueError("分享包字段格式错误: platforms")
+            await ensure_platforms_exist(session, manifest_platforms)
             package_pairs = validate_pairings([
                 (int(pair["tire_certificate_id"]), int(pair["paired_tire_certificate_id"]))
                 for pair in manifest.get("tire_pairings") or []
@@ -279,6 +287,7 @@ async def import_selection_package(session: AsyncSession, raw: bytes) -> dict:
                         existing.certificate_type = certificate_type
                         await session.flush()
                         await remember_eac_category(session, existing, certificate_type)
+                        await ensure_platforms_exist(session, parse_platform_list(existing.platform))
                         if package_id is not None:
                             certificate_map[int(package_id)] = existing.id
                         report["certificates_imported"] += 1
@@ -309,6 +318,7 @@ async def import_selection_package(session: AsyncSession, raw: bytes) -> dict:
                 session.add(item)
                 await session.flush()
                 await remember_eac_category(session, item, certificate_type)
+                await ensure_platforms_exist(session, parse_platform_list(item.platform))
                 if package_id is not None:
                     certificate_map[int(package_id)] = item.id
                 report["certificates_imported"] += 1

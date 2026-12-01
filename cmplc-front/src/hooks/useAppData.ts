@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../api";
-import type { AnnualReviewRecord, Certificate, CertificateLink, CertificateType, Regulation, TirePairing } from "../types";
+import type { AnnualReviewRecord, Certificate, CertificateLink, CertificateType, PlatformItem, Regulation, TirePairing } from "../types";
 
 export function useAppData() {
   const [certificates, setCertificates] = useState<Certificate[]>([]);
   const [regulations, setRegulations] = useState<Regulation[]>([]);
   const [certificateTypes, setCertificateTypes] = useState<CertificateType[]>([]);
   const [eacCategoryTags, setEacCategoryTags] = useState<string[]>([]);
+  const [platforms, setPlatforms] = useState<PlatformItem[]>([]);
   const [certificateLinks, setCertificateLinks] = useState<CertificateLink[]>([]);
   const [tirePairings, setTirePairings] = useState<TirePairing[]>([]);
   const [annualReviewRecords, setAnnualReviewRecords] = useState<AnnualReviewRecord[]>([]);
@@ -19,6 +20,7 @@ export function useAppData() {
       const types = await api.getCertificateTypes();
       setCertificateTypes(types);
       setEacCategoryTags(await api.getEacCategoryTags());
+      setPlatforms(await api.getPlatforms());
 
       const certs = await api.getCertificates();
       setCertificates(certs);
@@ -61,6 +63,7 @@ export function useAppData() {
     certificateTypes,
     eacCategoryTags,
     setEacCategoryTags,
+    platforms,
     certificateLinks,
     tirePairings,
     annualReviewRecords,

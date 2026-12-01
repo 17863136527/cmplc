@@ -77,6 +77,7 @@ export function CertificateFormModal({
   const isEmarkRopsComponent = isEmark && form.category === "零部件证书" && form.component_type === "翻车保护结构(ROPS)";
   const isEmarkGlass = isEmark && form.category === "零部件证书" && form.component_type === "玻璃";
   const selectedPlatforms = parsePlatformList(form.platform);
+  const availablePlatforms = Array.from(new Set([...platforms, ...selectedPlatforms]));
   // 非 emark 类型下，历史数据可能仍是“整机证书/零部件证书”，把当前值补进选项避免下拉显示空白
   const genericCategoryOptions = [...categories];
   if (!isEmark && form.category && !genericCategoryOptions.includes(form.category)) {
@@ -205,7 +206,7 @@ export function CertificateFormModal({
                         <button type="button" onClick={() => updateForm({ platform: "" })} disabled={selectedPlatforms.length === 0}>清空</button>
                       </div>
                       <div className="platform-option-grid">
-                        {platforms.map((platform) => (
+                        {availablePlatforms.map((platform) => (
                           <label key={platform} className="platform-option">
                             <input
                               type="checkbox"

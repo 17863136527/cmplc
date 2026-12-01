@@ -51,11 +51,15 @@ export const PLATFORMS = [
   "P3000",
   "P4000",
   "P4000L",
+  "F3000",
   "F4000",
   "M2000",
   "M3000",
   "M4000/M5000",
-  "M6000及以上",
+  "M6000",
+  "M7000",
+  "M8000",
+  "E8000",
 ];
 
 export const ROPS_KIND_OPTIONS = [

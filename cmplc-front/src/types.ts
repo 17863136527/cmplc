@@ -10,6 +10,13 @@ export interface CertificateType {
   annual_review_reminder_days: number;
 }
 
+export interface PlatformItem {
+  id: number;
+  name: string;
+  sort_order: number;
+  certificate_count: number;
+}
+
 export type AnnualReviewPolicy = "inherit" | "custom" | "disabled";
 export type BusinessType = "收获机" | "拖拉机";
 export type CertificateRole = "whole" | "component";

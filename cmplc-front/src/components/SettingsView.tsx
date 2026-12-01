@@ -1,16 +1,20 @@
 import { useAuth } from "../auth";
 import { Icons } from "../icons";
-import type { CertificateNumberConflictGroup, CertificateType } from "../types";
+import type { CertificateNumberConflictGroup, CertificateType, PlatformItem } from "../types";
 import type { ThemeMode } from "../hooks/useTheme";
+import { PlatformSettingsSection } from "./PlatformSettingsSection";
 
 type SettingsViewProps = {
   certificateTypes: CertificateType[];
+  platforms: PlatformItem[];
   numberConflicts: CertificateNumberConflictGroup[];
   themeMode: ThemeMode;
   onThemeChange: (mode: ThemeMode) => void;
   onNewType: () => void;
   onEditType: (type: CertificateType) => void;
   onDeleteType: (id?: number) => void;
+  onAddPlatform: (name: string) => Promise<boolean>;
+  onDeletePlatform: (platform: PlatformItem) => void;
   onImportPackage: () => void;
   onEditConflictCertificate: (id: number) => void;
   onDeleteConflictCertificate: (id: number) => void;
@@ -18,12 +22,15 @@ type SettingsViewProps = {
 
 export function SettingsView({
   certificateTypes,
+  platforms,
   numberConflicts,
   themeMode,
   onThemeChange,
   onNewType,
   onEditType,
   onDeleteType,
+  onAddPlatform,
+  onDeletePlatform,
   onImportPackage,
   onEditConflictCertificate,
   onDeleteConflictCertificate,
@@ -92,6 +99,13 @@ export function SettingsView({
           </table>
         </div>
       </div>
+
+      <PlatformSettingsSection
+        platforms={platforms}
+        canEdit={canEdit}
+        onAddPlatform={onAddPlatform}
+        onDeletePlatform={onDeletePlatform}
+      />
 
       {numberConflicts.length > 0 && (
         <div className="settings-section">

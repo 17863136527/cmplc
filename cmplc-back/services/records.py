@@ -12,6 +12,7 @@ from services.pairings import lock_pairings
 from services.classification import (
     EAC_TYPE, WHOLE_CATEGORIES, classification_payload, is_whole_certificate, remember_eac_category,
 )
+from services.platforms import ensure_platforms_exist, normalize_platform_value, parse_platform_list
 
 # 内置类型的稳定标记：名称可改，kind 不可改
 EMARK_KIND = "emark"
@@ -199,7 +200,7 @@ def apply_certificate(item: Certificate, payload: dict) -> None:
     item.file_path = payload.get("file_path")
     item.file_name = payload.get("file_name")
     item.notes = payload.get("notes")
-    item.platform = payload.get("platform")
+    item.platform = normalize_platform_value(payload.get("platform"))
     item.manufacturer = payload.get("manufacturer")
     item.component_type = payload.get("component_type")
     item.component_detail = payload.get("component_detail")
@@ -396,6 +397,7 @@ async def save_certificate(session: AsyncSession, payload: dict, item: Certifica
     session.add(target)
     await session.flush()
     await remember_eac_category(session, target, certificate_type)
+    await ensure_platforms_exist(session, parse_platform_list(target.platform))
     if previous_whole is not None and previous_whole != is_whole_certificate(target):
         invalid_direction = CertificateLink.component_certificate_id if is_whole_certificate(target) else CertificateLink.whole_certificate_id
         await session.execute(delete(CertificateLink).where(invalid_direction == target.id))
