@@ -61,6 +61,7 @@ export default function App() {
   const [selectedRopsKind, setSelectedRopsKind] = useState("");
   const [selectedPlatform, setSelectedPlatform] = useState("");
   const [annualReviewFocus, setAnnualReviewFocus] = useState(false);
+  const [placeholderOnly, setPlaceholderOnly] = useState(false);
   const [selectedCertificateIds, setSelectedCertificateIds] = useState<number[]>([]);
   const [selectedRegulationIds, setSelectedRegulationIds] = useState<number[]>([]);
   const [isPackageExportMode, setIsPackageExportMode] = useState(false);
@@ -194,6 +195,7 @@ export default function App() {
     selectedRopsKind,
     selectedPlatform,
     annualReviewFocus,
+    placeholderOnly,
     selectedCertificateIds,
     selectedRegulationIds,
     certificatePage,
@@ -320,11 +322,8 @@ export default function App() {
               onShowCertificates={() => changeTab("certificates")}
               onOpenRegulation={setViewingReg}
               onOpenCertificate={setViewingCert}
-              onShowAnnualReviews={() => {
-                changeTab("certificates");
-                setAnnualReviewFocus(true);
-                setCertificatePage(1);
-              }}
+              onShowAnnualReviews={() => { changeTab("certificates"); setAnnualReviewFocus(true); setPlaceholderOnly(false); setCertificatePage(1); }}
+              onShowPlaceholders={() => { changeTab("certificates"); setPlaceholderOnly(true); setAnnualReviewFocus(false); setCertificatePage(1); }}
             />
           )}
 
@@ -385,6 +384,8 @@ export default function App() {
               selectedRopsKind={selectedRopsKind}
               selectedPlatform={selectedPlatform}
               annualReviewFocus={annualReviewFocus}
+              placeholderOnly={placeholderOnly}
+              placeholderCount={stats.placeholderCount}
               certificateTypes={certificateTypes}
               platforms={platformsList}
               isPackageExportMode={isPackageExportMode}
@@ -423,16 +424,11 @@ export default function App() {
               onSelectedComponentDetailChange={(value) => { setSelectedComponentDetail(value); setCertificatePage(1); }}
               onSelectedRopsKindChange={(value) => { setSelectedRopsKind(value); setCertificatePage(1); }}
               onSelectedPlatformChange={(value) => { setSelectedPlatform(value); setCertificatePage(1); }}
+              onPlaceholderOnlyChange={(value) => { setPlaceholderOnly(value); setCertificatePage(1); }}
               onClearFilters={() => {
-                setSearchQuery("");
-                setSelectedType("");
-                setSelectedEmarkCategory("");
-                setSelectedComponentType("");
-                setSelectedComponentDetail("");
-                setSelectedRopsKind("");
-                setSelectedPlatform("");
-                setAnnualReviewFocus(false);
-                setCertificatePage(1);
+                setSearchQuery(""); setSelectedType(""); setSelectedEmarkCategory("");
+                setSelectedComponentType(""); setSelectedComponentDetail(""); setSelectedRopsKind("");
+                setSelectedPlatform(""); setAnnualReviewFocus(false); setPlaceholderOnly(false); setCertificatePage(1);
               }}
               onToggleVisibleCertificates={toggleVisibleCertificates}
               onExportSelectionPackage={handleExportSelectionPackage}
@@ -488,6 +484,7 @@ export default function App() {
           ropsKinds={ropsKindOptions}
           subordinateOptions={subordinateCertificateOptions}
           wholeOptions={wholeCertificateOptions}
+          allCertificates={certificates}
           pairableTireOptions={pairableTireOptions}
           isDragging={isDraggingCert}
           onSubmit={handleSaveCertificate}

@@ -77,8 +77,14 @@ class IdList(BaseModel):
     ids: list[int]
 
 
+class PlaceholderComponentInput(BaseModel):
+    number: str
+    component_type: str | None = None
+
+
 class ChildLinks(BaseModel):
-    component_certificate_ids: list[int]
+    component_certificate_ids: list[int] = []
+    placeholder_components: list[PlaceholderComponentInput] = []
 
 
 class ParentLinks(BaseModel):
@@ -201,7 +207,12 @@ async def remove_certificate(certificate_id: int, session: AsyncSession = Depend
 @router.put("/certificates/{certificate_id}/links")
 async def update_links(certificate_id: int, body: ChildLinks, session: AsyncSession = Depends(get_db), _: dict = Depends(require_editor)):
     try:
-        await replace_child_links(session, certificate_id, body.component_certificate_ids)
+        return await replace_child_links(
+            session,
+            certificate_id,
+            body.component_certificate_ids,
+            [item.model_dump() for item in body.placeholder_components],
+        )
     except (RecordError, ValueError, DataError) as error:
         _fail(error)
 

@@ -31,19 +31,25 @@ export function CertificateRelationPicker({ label, options, selectedIds, platfor
         </select>
       </div>
       <div className="relation-picker">
-        {visibleOptions.length === 0 ? <span className="relation-empty">暂无符合条件的证书。</span> : visibleOptions.map((item) => (
-          <label key={item.id} className="relation-option">
-            <input type="checkbox" checked={selectedIds.includes(item.id!)} onChange={(event) => onChange(event.target.checked
-              ? [...selectedIds, item.id!]
-              : selectedIds.filter((id) => id !== item.id))} />
-            <span className="relation-option-main">
-              <span>{item.name}</span>
-              <em>平台: {item.platform || "未分类"} · 厂家: {item.manufacturer || "未填写"}</em>
-              {item.model_type && <em>型式: {item.model_type}{item.model_variant ? ` / ${item.model_variant}` : ""}</em>}
-            </span>
-            <small>{item.number}</small>
-          </label>
-        ))}
+        {visibleOptions.length === 0 ? <span className="relation-empty">暂无符合条件的证书。</span> : visibleOptions.map((item) => {
+          const isSelected = selectedIds.includes(item.id!);
+          return (
+            <label key={item.id} className={`relation-option ${isSelected ? "is-selected" : ""}`}>
+              <input type="checkbox" checked={isSelected} onChange={(event) => onChange(event.target.checked
+                ? [...selectedIds, item.id!]
+                : selectedIds.filter((id) => id !== item.id))} />
+              <span className="relation-option-main">
+                <span className="relation-option-title">
+                  <span>{item.name}</span>
+                  {item.is_placeholder && <span className="placeholder-mini-tag">待补充</span>}
+                </span>
+                <em>平台: {item.platform || "未分类"} · 厂家: {item.manufacturer || "未填写"}</em>
+                {item.model_type && <em>型式: {item.model_type}{item.model_variant ? ` / ${item.model_variant}` : ""}</em>}
+              </span>
+              <small>{item.number}</small>
+            </label>
+          );
+        })}
       </div>
     </div>
   );

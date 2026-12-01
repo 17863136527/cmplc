@@ -53,6 +53,12 @@ export function getAnnualReviewStatus(
   records: AnnualReviewRecord[],
   now = new Date(),
 ): AnnualReviewStatus {
+  if (certificate.is_placeholder) {
+    return {
+      ...disabledStatus(),
+      label: "待补充",
+    };
+  }
   if (certificate.annual_review_policy === "disabled") return disabledStatus();
 
   const isCustom = certificate.annual_review_policy === "custom";

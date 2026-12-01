@@ -8,6 +8,7 @@ import { EacCategoryInput } from "./EacCategoryInput";
 import { useDraggableDialog } from "../hooks/useDraggableDialog";
 import { Icons } from "../icons";
 import { CertificateRelationPicker } from "./CertificateRelationPicker";
+import { EmarkNumberLinkInput } from "./EmarkNumberLinkInput";
 import { normalizeDateYear, normalizePastedDate } from "../utils/date";
 import { parsePlatformList, serializePlatformList } from "../utils/platforms";
 
@@ -22,6 +23,7 @@ type CertificateFormModalProps = {
   ropsKinds: readonly string[];
   subordinateOptions: Certificate[];
   wholeOptions: Certificate[];
+  allCertificates?: Certificate[];
   pairableTireOptions: Certificate[];
   isDragging: boolean;
   onSubmit: (event: FormEvent) => void;
@@ -45,6 +47,7 @@ export function CertificateFormModal({
   ropsKinds,
   subordinateOptions,
   wholeOptions,
+  allCertificates,
   pairableTireOptions,
   isDragging,
   onSubmit,
@@ -65,7 +68,11 @@ export function CertificateFormModal({
   const isEac = isEacCertificateType(selectedType);
   const isWhole = isWholeCertificate(form, selectedType);
   const isCreating = !editingCertificate;
+  const isCompletingPlaceholder = Boolean(editingCertificate?.is_placeholder);
+  const requireMandatory = isCreating || isCompletingPlaceholder;
   const isEmarkWhole = isEmark && form.category === "整机证书";
+  const dialogTitle = isCompletingPlaceholder ? "补全占位证书信息" : editingCertificate ? "编辑证书信息" : "录入新证书";
+  const allCertificatesForMatching = allCertificates ?? [...subordinateOptions, ...wholeOptions];
   const isEmarkTire = isEmark && form.category === "零部件证书" && form.component_type === "轮胎";
   const isEmarkRopsComponent = isEmark && form.category === "零部件证书" && form.component_type === "翻车保护结构(ROPS)";
   const isEmarkGlass = isEmark && form.category === "零部件证书" && form.component_type === "玻璃";
@@ -106,24 +113,35 @@ export function CertificateFormModal({
 
   return (
     <div className="modal-overlay">
-      <div {...dialogProps} className="modal-content draggable-dialog" role="dialog" aria-modal="true" aria-label={editingCertificate ? "编辑证书信息" : "录入新证书"}>
+      <div {...dialogProps} className="modal-content draggable-dialog" role="dialog" aria-modal="true" aria-label={dialogTitle}>
         <form onSubmit={onSubmit}>
           <div className="modal-header dialog-drag-handle" {...handleProps}>
-            <h2>{editingCertificate ? "编辑证书信息" : "录入新证书"}</h2>
+            <h2>{dialogTitle}</h2>
             <button type="button" className="close-btn" onClick={onClose} disabled={saving} aria-label="关闭证书表单" title="关闭"><Icons.Close /></button>
           </div>
           <fieldset disabled={saving} style={{ border: 0, padding: 0, margin: 0, minWidth: 0, pointerEvents: saving ? "none" : undefined }}>
           <div className="modal-body">
+            {isCompletingPlaceholder && editingCertificate && (
+              <div className="placeholder-banner" role="note">
+                <div className="placeholder-banner-copy">
+                  <span className="placeholder-banner-icon"><Icons.Info /></span>
+                  <div>
+                    <strong>待补充占位证书（编号：{editingCertificate.number}）</strong>
+                    <p>完善下方必填信息并保存后，将自动转为正式证书并保留全部既有整机关联。</p>
+                  </div>
+                </div>
+              </div>
+            )}
             <div className="form-group">
-              <label htmlFor="certificate-business-type">业务类型 {isCreating && <span style={{ color: "var(--color-danger)" }}>*</span>}</label>
-              <select id="certificate-business-type" className="form-control select-control" value={form.business_type} onChange={(event) => updateForm({ business_type: event.target.value as BusinessType | "" })} required={isCreating}>
-                <option value="">{isCreating ? "-- 选择业务类型 --" : "未填写"}</option>
+              <label htmlFor="certificate-business-type">业务类型 {requireMandatory && <span style={{ color: "var(--color-danger)" }}>*</span>}</label>
+              <select id="certificate-business-type" className="form-control select-control" value={form.business_type} onChange={(event) => updateForm({ business_type: event.target.value as BusinessType | "" })} required={requireMandatory}>
+                <option value="">{requireMandatory ? "-- 选择业务类型 --" : "未填写"}</option>
                 {BUSINESS_TYPES.map((item) => <option key={item} value={item}>{item}</option>)}
               </select>
             </div>
             <div className="form-group">
               <label>证书名称 <span style={{ color: "var(--color-danger)" }}>*</span></label>
-              <input type="text" className="form-control" placeholder="例如: 某拖拉机俄罗斯CU证书" value={form.name} onChange={(event) => updateForm({ name: event.target.value })} required />
+              <input type="text" className="form-control" placeholder={isCompletingPlaceholder ? `请输入正式证书名称（原占位：${editingCertificate?.name}）` : "例如: 某拖拉机俄罗斯CU证书"} value={form.name} onChange={(event) => updateForm({ name: event.target.value })} required />
             </div>
 
             <div className="form-row">
@@ -162,8 +180,8 @@ export function CertificateFormModal({
                       ...(category !== "零部件证书" && category !== "零部件认证" ? {
                         component_type: "", component_detail: "", manufacturer: "", tire_code: "", tire_ply_rating: "", paired_tire_id: "",
                       } : {}),
-                      ...(category !== "整机证书" ? { model_type: "", model_variant: "" } : {}),
-                      ...(!isWholeCertificateCategory(category) ? { related_component_ids: [] } : { parent_whole_ids: [] }),
+                      ...(category !== "整机证书" ? { model_type: "", model_variant: "", pending_placeholders: [] } : {}),
+                      ...(!isWholeCertificateCategory(category) ? { related_component_ids: [], pending_placeholders: [] } : { parent_whole_ids: [] }),
                     }));
                   }}
                   required
@@ -234,8 +252,8 @@ export function CertificateFormModal({
 
             {isRops && (
               <div className="form-group">
-                <label>ROPS种类 {isCreating && <span style={{ color: "var(--color-danger)" }}>*</span>}</label>
-                <select className="form-control select-control" value={form.rops_kind} onChange={(event) => updateForm({ rops_kind: event.target.value })} required={isCreating}>
+                <label>ROPS种类 {requireMandatory && <span style={{ color: "var(--color-danger)" }}>*</span>}</label>
+                <select className="form-control select-control" value={form.rops_kind} onChange={(event) => updateForm({ rops_kind: event.target.value })} required={requireMandatory}>
                   <option value="">-- 选择ROPS种类 --</option>
                   {ropsKinds.map((item) => <option key={item} value={item}>{item}</option>)}
                 </select>
@@ -245,12 +263,12 @@ export function CertificateFormModal({
             {isEmarkWhole && (
               <div className="form-row">
                 <div className="form-group">
-                  <label>型式(type) {isCreating && <span style={{ color: "var(--color-danger)" }}>*</span>}</label>
-                  <input type="text" className="form-control" placeholder="例如: TP-1" value={form.model_type} onChange={(event) => updateForm({ model_type: event.target.value })} required={isCreating} />
+                  <label>型式(type) {requireMandatory && <span style={{ color: "var(--color-danger)" }}>*</span>}</label>
+                  <input type="text" className="form-control" placeholder="例如: TP-1" value={form.model_type} onChange={(event) => updateForm({ model_type: event.target.value })} required={requireMandatory} />
                 </div>
                 <div className="form-group">
-                  <label>变型(variant) {isCreating && <span style={{ color: "var(--color-danger)" }}>*</span>}</label>
-                  <input type="text" className="form-control" placeholder="例如: TP-12543C" value={form.model_variant} onChange={(event) => updateForm({ model_variant: event.target.value })} required={isCreating} />
+                  <label>变型(variant) {requireMandatory && <span style={{ color: "var(--color-danger)" }}>*</span>}</label>
+                  <input type="text" className="form-control" placeholder="例如: TP-12543C" value={form.model_variant} onChange={(event) => updateForm({ model_variant: event.target.value })} required={requireMandatory} />
                 </div>
               </div>
             )}
@@ -265,7 +283,7 @@ export function CertificateFormModal({
             {isEmark && form.category === "零部件证书" && (
               <div className="form-row">
                 <div className="form-group">
-                  <label>零部件类型 {isCreating && <span style={{ color: "var(--color-danger)" }}>*</span>}</label>
+                  <label>零部件类型 {requireMandatory && <span style={{ color: "var(--color-danger)" }}>*</span>}</label>
                   <select
                     className="form-control select-control"
                     value={form.component_type}
@@ -275,7 +293,7 @@ export function CertificateFormModal({
                       component_detail: "",
                       ...(event.target.value !== "轮胎" ? { tire_code: "", tire_ply_rating: "", paired_tire_id: "" } : {}),
                     }))}
-                    required={isCreating}
+                    required={requireMandatory}
                   >
                     <option value="">-- 选择零部件类型 --</option>
                     {EMARK_COMPONENT_TYPES.map((item) => <option key={item} value={item}>{item}</option>)}
@@ -284,8 +302,8 @@ export function CertificateFormModal({
 
                 {form.component_type === "机械联结装置" && (
                   <div className="form-group">
-                    <label>联结类型 {isCreating && <span style={{ color: "var(--color-danger)" }}>*</span>}</label>
-                    <select className="form-control select-control" value={form.component_detail} onChange={(event) => updateForm({ component_detail: event.target.value })} required={isCreating}>
+                    <label>联结类型 {requireMandatory && <span style={{ color: "var(--color-danger)" }}>*</span>}</label>
+                    <select className="form-control select-control" value={form.component_detail} onChange={(event) => updateForm({ component_detail: event.target.value })} required={requireMandatory}>
                       <option value="">-- 选择联结类型 --</option>
                       {EMARK_COMPONENT_DETAIL_OPTIONS["机械联结装置"].map((item) => <option key={item} value={item}>{item}</option>)}
                     </select>
@@ -294,8 +312,8 @@ export function CertificateFormModal({
 
                 {isEmarkRopsComponent && (
                   <div className="form-group">
-                    <label>ROPS种类 {isCreating && <span style={{ color: "var(--color-danger)" }}>*</span>}</label>
-                    <select className="form-control select-control" value={form.component_detail} onChange={(event) => updateForm({ component_detail: event.target.value })} required={isCreating}>
+                    <label>ROPS种类 {requireMandatory && <span style={{ color: "var(--color-danger)" }}>*</span>}</label>
+                    <select className="form-control select-control" value={form.component_detail} onChange={(event) => updateForm({ component_detail: event.target.value })} required={requireMandatory}>
                       <option value="">-- 选择ROPS种类 --</option>
                       {ropsKinds.map((item) => <option key={item} value={item}>{item}</option>)}
                     </select>
@@ -304,8 +322,8 @@ export function CertificateFormModal({
 
                 {isEmarkGlass && (
                   <div className="form-group">
-                    <label>玻璃类型 {isCreating && <span style={{ color: "var(--color-danger)" }}>*</span>}</label>
-                    <select className="form-control select-control" value={form.component_detail} onChange={(event) => updateForm({ component_detail: event.target.value })} required={isCreating}>
+                    <label>玻璃类型 {requireMandatory && <span style={{ color: "var(--color-danger)" }}>*</span>}</label>
+                    <select className="form-control select-control" value={form.component_detail} onChange={(event) => updateForm({ component_detail: event.target.value })} required={requireMandatory}>
                       <option value="">-- 选择玻璃类型 --</option>
                       {EMARK_COMPONENT_DETAIL_OPTIONS["玻璃"].map((item) => <option key={item} value={item}>{item}</option>)}
                     </select>
@@ -314,8 +332,8 @@ export function CertificateFormModal({
 
                 {form.component_type === "灯具" && (
                   <div className="form-group">
-                    <label>灯具细分功能 {isCreating && <span style={{ color: "var(--color-danger)" }}>*</span>}</label>
-                    <select className="form-control select-control" value={form.component_detail} onChange={(event) => updateForm({ component_detail: event.target.value })} required={isCreating}>
+                    <label>灯具细分功能 {requireMandatory && <span style={{ color: "var(--color-danger)" }}>*</span>}</label>
+                    <select className="form-control select-control" value={form.component_detail} onChange={(event) => updateForm({ component_detail: event.target.value })} required={requireMandatory}>
                       <option value="">-- 选择灯具细分 --</option>
                       {EMARK_COMPONENT_DETAIL_OPTIONS["灯具"].map((item) => <option key={item} value={item}>{item}</option>)}
                     </select>
@@ -325,12 +343,12 @@ export function CertificateFormModal({
                 {isEmarkTire && (
                   <>
                     <div className="form-group">
-                      <label>轮胎代号 {isCreating && <span style={{ color: "var(--color-danger)" }}>*</span>}</label>
-                      <input type="text" className="form-control" placeholder="例如: 6.00-12" value={form.tire_code} onChange={(event) => updateForm({ tire_code: event.target.value })} required={isCreating} />
+                      <label>轮胎代号 {requireMandatory && <span style={{ color: "var(--color-danger)" }}>*</span>}</label>
+                      <input type="text" className="form-control" placeholder="例如: 6.00-12" value={form.tire_code} onChange={(event) => updateForm({ tire_code: event.target.value })} required={requireMandatory} />
                     </div>
                     <div className="form-group">
-                      <label>层级 {isCreating && <span style={{ color: "var(--color-danger)" }}>*</span>}</label>
-                      <input type="text" className="form-control" placeholder="例如: 8PR" value={form.tire_ply_rating} onChange={(event) => updateForm({ tire_ply_rating: event.target.value })} required={isCreating} />
+                      <label>层级 {requireMandatory && <span style={{ color: "var(--color-danger)" }}>*</span>}</label>
+                      <input type="text" className="form-control" placeholder="例如: 8PR" value={form.tire_ply_rating} onChange={(event) => updateForm({ tire_ply_rating: event.target.value })} required={requireMandatory} />
                     </div>
                     <div className="form-group">
                       <label>配对轮胎</label>
@@ -342,6 +360,37 @@ export function CertificateFormModal({
                   </>
                 )}
               </div>
+            )}
+
+            {isEmarkWhole && (
+              <EmarkNumberLinkInput
+                allCertificates={allCertificatesForMatching}
+                editingCertificateId={editingCertificate?.id}
+                selectedIds={form.related_component_ids}
+                pendingPlaceholders={form.pending_placeholders}
+                onApplyBatch={(nextSelectedIds, nextPending) => updateForm({
+                  related_component_ids: nextSelectedIds,
+                  pending_placeholders: nextPending,
+                })}
+                onUpdatePlaceholderType={(key, componentType) => onFormChange((current) => ({
+                  ...current,
+                  pending_placeholders: current.pending_placeholders.map((item) => (
+                    item.key === key ? { ...item, component_type: componentType } : item
+                  )),
+                }))}
+                onRemovePlaceholder={(key) => onFormChange((current) => ({
+                  ...current,
+                  pending_placeholders: current.pending_placeholders.filter((item) => item.key !== key),
+                }))}
+                onBindSimilarExisting={(key, certificateId) => onFormChange((current) => ({
+                  ...current,
+                  related_component_ids: current.related_component_ids.includes(certificateId)
+                    ? current.related_component_ids
+                    : [...current.related_component_ids, certificateId],
+                  pending_placeholders: current.pending_placeholders.filter((item) => item.key !== key),
+                }))}
+                onClearPlaceholders={() => updateForm({ pending_placeholders: [] })}
+              />
             )}
 
             <CertificateRelationPicker
@@ -476,7 +525,9 @@ export function CertificateFormModal({
           </fieldset>
           <div className="modal-footer">
             <button type="button" className="btn btn-secondary" onClick={onClose} disabled={saving}>取消</button>
-            <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? "正在保存…" : "保存证书"}</button>
+            <button type="submit" className="btn btn-primary" disabled={saving}>
+              {saving ? "正在保存…" : isCompletingPlaceholder ? "保存并转为正式证书" : "保存证书"}
+            </button>
           </div>
         </form>
       </div>

@@ -252,8 +252,37 @@ async def import_selection_package(session: AsyncSession, raw: bytes) -> dict:
             for payload in manifest.get("certificates") or []:
                 package_id = payload.get("id")
                 normalized = normalize_certificate_number(payload.get("number") or "")
-                existing = await session.scalar(select(Certificate).where(Certificate.normalized_number == normalized))
+                existing = await session.scalar(
+                    select(Certificate)
+                    .options(selectinload(Certificate.certificate_type))
+                    .where(Certificate.normalized_number == normalized)
+                )
+                incoming_is_placeholder = bool(payload.get("is_placeholder", False))
                 if existing is not None:
+                    if existing.is_placeholder and not incoming_is_placeholder:
+                        package_type_id = payload.get("type_id")
+                        if package_type_id not in type_map:
+                            raise ValueError(f"无法解析证书类型：{payload.get('name')}")
+                        imported = await take_attachment(payload.get("file_path"), payload.get("file_name"))
+                        body = dict(payload)
+                        body["type_id"] = type_map[package_type_id]
+                        certificate_type = target_types[body["type_id"]]
+                        body = classification_payload(body, certificate_type, creating=False, existing=existing, legacy=True)
+                        body["is_placeholder"] = False
+                        body["sort_order"] = existing.sort_order
+                        if imported:
+                            body["file_path"], body["file_name"] = imported
+                        else:
+                            body["file_path"] = existing.file_path
+                            body["file_name"] = existing.file_name
+                        apply_certificate(existing, body)
+                        existing.certificate_type = certificate_type
+                        await session.flush()
+                        await remember_eac_category(session, existing, certificate_type)
+                        if package_id is not None:
+                            certificate_map[int(package_id)] = existing.id
+                        report["certificates_imported"] += 1
+                        continue
                     if package_id is not None:
                         certificate_map[int(package_id)] = existing.id
                     report["certificates_skipped"] += 1
@@ -268,6 +297,7 @@ async def import_selection_package(session: AsyncSession, raw: bytes) -> dict:
                 body["type_id"] = type_map[package_type_id]
                 certificate_type = target_types[body["type_id"]]
                 body = classification_payload(body, certificate_type, creating=True, legacy=True)
+                body["is_placeholder"] = incoming_is_placeholder
                 body["sort_order"] = None
                 if imported:
                     body["file_path"], body["file_name"] = imported

@@ -19,6 +19,7 @@ type DashboardStats = {
   active: number;
   expiring: number;
   expired: number;
+  placeholderCount?: number;
   regsCount: number;
   annualReviewAttention: number;
 };
@@ -33,6 +34,7 @@ type DashboardViewProps = {
   onOpenRegulation: (regulation: Regulation) => void;
   onOpenCertificate: (certificate: Certificate) => void;
   onShowAnnualReviews: () => void;
+  onShowPlaceholders?: () => void;
 };
 
 export function DashboardView({
@@ -45,8 +47,10 @@ export function DashboardView({
   onOpenRegulation,
   onOpenCertificate,
   onShowAnnualReviews,
+  onShowPlaceholders,
 }: DashboardViewProps) {
   const attentionCount = stats.expiring + stats.expired;
+  const placeholderCount = stats.placeholderCount ?? 0;
   return (
     <div className="tab-panel">
       <div className="metrics-rail">
@@ -85,6 +89,18 @@ export function DashboardView({
             <span className="stat-label">年审需关注</span>
           </div>
         </div>
+        <button
+          type="button"
+          className="stat-card stat-card-button placeholder-certs"
+          onClick={() => (onShowPlaceholders ? onShowPlaceholders() : onShowCertificates())}
+        >
+          <div className="stat-icon"><Icons.Edit /></div>
+          <div className="stat-info">
+            <span className="stat-value">{placeholderCount}</span>
+            <span className="stat-label">待补充证书</span>
+            {placeholderCount > 0 && <span className="stat-card-cta">去补录 →</span>}
+          </div>
+        </button>
       </div>
 
       <div className="dashboard-grid">

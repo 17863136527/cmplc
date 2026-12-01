@@ -36,7 +36,7 @@ def test_new_and_existing_database_upgrade(tmp_path, existing_v2):
     result = migrate(database)
     assert result.returncode == 0, result.stderr
     with closing(sqlite3.connect(database)) as connection:
-        assert connection.execute("SELECT version_num FROM alembic_version").fetchone()[0] == "c1mplc0004"
+        assert connection.execute("SELECT version_num FROM alembic_version").fetchone()[0] == "c1mplc0006"
         assert connection.execute("SELECT id FROM tire_pairing_lock").fetchall() == [(1,)]
         assert connection.execute("SELECT key FROM attachments").fetchall() == ([(valid_key,)] if existing_v2 else [])
     if existing_v2:
