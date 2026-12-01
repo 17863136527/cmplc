@@ -162,7 +162,7 @@ export function DashboardView({
                   <div className="alert-item-info">
                     <span className="alert-item-title">{certificate.name}</span>
                     <span className="alert-item-meta">
-                      编号: {certificate.number} | 类型: {certificate.type_name} | 分类: {certificate.category}
+                      编号: {certificate.number} | 类型: {certificate.type_name}{certificate.category ? ` | 分类: ${certificate.category}` : ""}
                     </span>
                   </div>
                   <div className="alert-item-status">

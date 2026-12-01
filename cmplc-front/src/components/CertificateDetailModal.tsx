@@ -72,7 +72,7 @@ export function CertificateDetailModal({
     { label: "业务类型", value: certificate.business_type || "" },
     { label: "证书编号", value: certificate.number, mono: true },
     { label: "证书类型", value: certificate.type_name || "未记录" },
-    { label: "整理分类", value: certificate.category },
+    ...(certificate.category ? [{ label: "整理分类", value: certificate.category }] : []),
     { label: "平台分类", value: certificate.platform || "未分类" },
     { label: "状态提醒", value: status.label, tone: status.color },
     { label: "发证日期", value: certificate.issue_date || "未记录", mono: true },

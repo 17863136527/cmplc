@@ -12,6 +12,7 @@ DEFAULT_TYPES = [
     ("ROPS OECD认证", "rops", None, 90),
     ("发动机mar-1认证", "", 60, 120),
     ("RPA4排放认证", "", 60, 90),
+    ("整机COC文件", "coc", None, 90),
 ]
 
 

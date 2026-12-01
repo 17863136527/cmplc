@@ -18,9 +18,11 @@ from services.rops import ROPS_COMPONENT_TYPE, normalize_rops_kind
 # 内置类型的稳定标记：名称可改，kind 不可改
 EMARK_KIND = "emark"
 ROPS_KIND = "rops"
+COC_KIND = "coc"
 # 历史名称，仅用于导入归一化与错误提示
 EMARK_TYPE = "欧盟emark认证"
 ROPS_TYPE = "ROPS OECD认证"
+COC_TYPE = "整机COC文件"
 # 便携版/分享包里出现过的 e-mark 名称变体，导入时统一归一化，避免类型继续分裂
 EMARK_NAME_VARIANTS = {"欧盟e-mark认证", "欧盟E-MARK认证", "E-mark认证", "E-MARK认证", "emark认证"}
 
@@ -31,7 +33,7 @@ def canonical_type_name(name: str) -> str:
 
 
 def infer_type_kind(name: str, explicit_kind: str | None = None) -> str:
-    if explicit_kind in {EMARK_KIND, ROPS_KIND, "eac"}:
+    if explicit_kind in {EMARK_KIND, ROPS_KIND, "eac", COC_KIND}:
         return explicit_kind
     if name in {EMARK_TYPE, *EMARK_NAME_VARIANTS}:
         return EMARK_KIND
@@ -39,6 +41,8 @@ def infer_type_kind(name: str, explicit_kind: str | None = None) -> str:
         return ROPS_KIND
     if name == EAC_TYPE:
         return "eac"
+    if name == COC_TYPE:
+        return COC_KIND
     return ""
 
 
@@ -187,7 +191,7 @@ def apply_certificate(item: Certificate, payload: dict) -> None:
     if not item.normalized_number:
         raise RecordError("证书编号无效。")
     item.type_id = payload["type_id"]
-    item.category = payload["category"]
+    item.category = (payload.get("category") or "").strip()
     if "business_type" in payload:
         item.business_type = payload["business_type"]
     if "certificate_role" in payload:
@@ -352,7 +356,7 @@ async def save_type(session: AsyncSession, payload: dict, item: CertificateType 
         raise RecordError("证书类型名称已存在。")
     target = item or CertificateType()
     target.name = name
-    if "kind" in payload and payload["kind"] not in {"", EMARK_KIND, ROPS_KIND, "eac"}:
+    if "kind" in payload and payload["kind"] not in {"", EMARK_KIND, ROPS_KIND, "eac", COC_KIND}:
         raise RecordError("证书类型标记无效。")
     if payload.get("kind"):
         # 前端不传 kind 时保留原标记，避免改名后丢失 e-mark/ROPS 识别

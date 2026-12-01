@@ -6,6 +6,8 @@ from models.entities import Certificate, CertificateType, EacCategoryTag
 
 WHOLE_CATEGORIES = {"整机证书", "整车证书", "整车认证"}
 EAC_TYPE = "俄罗斯CU认证"
+COC_TYPE = "整机COC文件"
+COC_KIND = "coc"
 BUSINESS_TYPES = {"收获机", "拖拉机"}
 
 
@@ -16,8 +18,18 @@ def is_eac_type(certificate_type: CertificateType | None) -> bool:
     )
 
 
+def is_coc_type(certificate_type: CertificateType | None) -> bool:
+    return bool(certificate_type) and (
+        certificate_type.kind == COC_KIND
+        or (not certificate_type.kind and certificate_type.name == COC_TYPE)
+    )
+
+
 def is_whole_certificate(item: Certificate, certificate_type: CertificateType | None = None) -> bool:
-    if is_eac_type(certificate_type or item.certificate_type) and item.certificate_role:
+    resolved_type = certificate_type or item.certificate_type
+    if is_coc_type(resolved_type):
+        return True
+    if is_eac_type(resolved_type) and item.certificate_role:
         return item.certificate_role == "whole"
     return item.category in WHOLE_CATEGORIES
 
@@ -56,6 +68,12 @@ def classification_payload(
         body["certificate_role"] = role or (
             existing.certificate_role if existing else None
         ) or ("whole" if category in WHOLE_CATEGORIES else "component")
+    elif is_coc_type(certificate_type):
+        category = body.get("category") or ""
+        if not isinstance(category, str):
+            raise ValueError("整理分类必须为文本。")
+        body["category"] = category.strip()
+        body["certificate_role"] = "whole"
     elif "certificate_role" in body:
         body["certificate_role"] = role or None
     return body

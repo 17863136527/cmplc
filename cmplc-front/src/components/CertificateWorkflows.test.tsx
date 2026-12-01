@@ -14,6 +14,7 @@ import { ToastViewport } from "./ToastViewport";
 const certificateTypes: CertificateType[] = [
   { id: 1, name: "欧盟emark认证", kind: "emark", default_validity_months: null, reminder_days: 90, annual_review_enabled: false, annual_review_interval_months: 12, annual_review_reminder_days: 90 },
   { id: 2, name: "ROPS OECD认证", kind: "rops", default_validity_months: null, reminder_days: 90, annual_review_enabled: false, annual_review_interval_months: 12, annual_review_reminder_days: 90 },
+  { id: 3, name: "整机COC文件", kind: "coc", default_validity_months: null, reminder_days: 90, annual_review_enabled: false, annual_review_interval_months: 12, annual_review_reminder_days: 90 },
 ];
 
 beforeAll(() => {
@@ -186,5 +187,19 @@ describe("confirmation and error feedback", () => {
     expect(screen.getByRole("alert").textContent).toContain("数据已回滚");
     await user.click(screen.getByRole("button", { name: "关闭提示" }));
     expect(onDismiss).toHaveBeenCalledWith(7);
+  });
+
+  it("hides category field when selecting 整机COC文件 and restores it when switching back", async () => {
+    const user = userEvent.setup();
+    render(<CertificateFormHarness initialForm={{ ...createCertificateForm(), type_id: "1", category: "整机证书" }} />);
+
+    expect(screen.getByLabelText(/整理分类/)).toBeTruthy();
+    await user.selectOptions(screen.getByDisplayValue("欧盟emark认证"), "3");
+    expect(screen.queryByLabelText(/整理分类/)).toBeNull();
+    expect(screen.getByText(/关联下属证书/)).toBeTruthy();
+
+    await user.selectOptions(screen.getByDisplayValue("整机COC文件"), "2");
+    const restoredCategory = screen.getByLabelText(/整理分类/) as HTMLSelectElement;
+    expect(restoredCategory.value).toBe("整车认证");
   });
 });

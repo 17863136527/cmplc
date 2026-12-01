@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type Dispatch, type DragEvent, type FormEvent, type SetStateAction } from "react";
 import type { Certificate, CertificateType } from "../types";
 import type { CertificateFormState } from "../domain/certificateForm";
-import { isEacCertificateType, isEmarkCertificateType, isRopsCertificateType, isWholeCertificate, isWholeCertificateCategory } from "../domain/certificates";
+import { isCocCertificateType, isEacCertificateType, isEmarkCertificateType, isRopsCertificateType, isWholeCertificate, isWholeCertificateCategory } from "../domain/certificates";
 import { BUSINESS_TYPES, EMARK_COMPONENT_DETAIL_OPTIONS, EMARK_COMPONENT_TYPES } from "../constants";
 import type { BusinessType, CertificateRole } from "../types";
 import { EacCategoryInput } from "./EacCategoryInput";
@@ -66,6 +66,7 @@ export function CertificateFormModal({
   const isEmark = isEmarkCertificateType(selectedType);
   const isRops = isRopsCertificateType(selectedType);
   const isEac = isEacCertificateType(selectedType);
+  const isCoc = isCocCertificateType(selectedType);
   const isWhole = isWholeCertificate(form, selectedType);
   const isCreating = !editingCertificate;
   const isCompletingPlaceholder = Boolean(editingCertificate?.is_placeholder);
@@ -161,39 +162,41 @@ export function CertificateFormModal({
               </div>
             </div>
 
-            <div className="form-row">
-              <div className="form-group">
-                <label htmlFor="certificate-category">整理分类 <span style={{ color: "var(--color-danger)" }}>*</span></label>
-                {isEac ? (
-                  <EacCategoryInput
-                    value={form.category}
-                    tags={eacCategoryTags}
-                    required={isCreating || Boolean(editingCertificate?.category.trim())}
-                    onChange={(category) => updateForm({ category })}
-                  />
-                ) : <select
-                  id="certificate-category"
-                  className="form-control select-control"
-                  value={isEmark && form.category !== "整机证书" && form.category !== "零部件证书" ? "零部件证书" : form.category}
-                  onChange={(event) => {
-                    const category = event.target.value;
-                    onFormChange((current) => ({
-                      ...current,
-                      category,
-                      ...(category !== "零部件证书" && category !== "零部件认证" ? {
-                        component_type: "", component_detail: "", manufacturer: "", tire_code: "", tire_ply_rating: "", paired_tire_id: "",
-                      } : {}),
-                      ...(category !== "整机证书" ? { model_type: "", model_variant: "", pending_placeholders: [] } : {}),
-                      ...(!isWholeCertificateCategory(category) ? { related_component_ids: [], pending_placeholders: [] } : { parent_whole_ids: [] }),
-                    }));
-                  }}
-                  required
-                >
-                  {isEmark
-                    ? <><option value="整机证书">整机证书</option><option value="零部件证书">零部件证书</option></>
-                    : categoryOptions.map((category) => <option key={category} value={category}>{category}</option>)}
-                </select>}
-              </div>
+            <div className={isCoc ? undefined : "form-row"}>
+              {!isCoc && (
+                <div className="form-group">
+                  <label htmlFor="certificate-category">整理分类 <span style={{ color: "var(--color-danger)" }}>*</span></label>
+                  {isEac ? (
+                    <EacCategoryInput
+                      value={form.category}
+                      tags={eacCategoryTags}
+                      required={isCreating || Boolean(editingCertificate?.category.trim())}
+                      onChange={(category) => updateForm({ category })}
+                    />
+                  ) : <select
+                    id="certificate-category"
+                    className="form-control select-control"
+                    value={isEmark && form.category !== "整机证书" && form.category !== "零部件证书" ? "零部件证书" : form.category}
+                    onChange={(event) => {
+                      const category = event.target.value;
+                      onFormChange((current) => ({
+                        ...current,
+                        category,
+                        ...(category !== "零部件证书" && category !== "零部件认证" ? {
+                          component_type: "", component_detail: "", manufacturer: "", tire_code: "", tire_ply_rating: "", paired_tire_id: "",
+                        } : {}),
+                        ...(category !== "整机证书" ? { model_type: "", model_variant: "", pending_placeholders: [] } : {}),
+                        ...(!isWholeCertificateCategory(category) ? { related_component_ids: [], pending_placeholders: [] } : { parent_whole_ids: [] }),
+                      }));
+                    }}
+                    required
+                  >
+                    {isEmark
+                      ? <><option value="整机证书">整机证书</option><option value="零部件证书">零部件证书</option></>
+                      : categoryOptions.map((category) => <option key={category} value={category}>{category}</option>)}
+                  </select>}
+                </div>
+              )}
               <div className="form-group">
                 <label>平台分类 (按产品平台归类)</label>
                 <div className="platform-select" ref={platformPickerRef}>

@@ -70,6 +70,7 @@ export const ROPS_KIND_OPTIONS = [
 
 export const EMARK_CERTIFICATE_TYPE_NAME = "欧盟emark认证";
 export const ROPS_OECD_CERTIFICATE_TYPE_NAME = "ROPS OECD认证";
+export const COC_CERTIFICATE_TYPE_NAME = "整机COC文件";
 export const EMARK_CERTIFICATE_CATEGORIES = ["整机证书", "零部件证书"] as const;
 
 export const EMARK_COMPONENT_TYPES = [

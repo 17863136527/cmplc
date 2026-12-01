@@ -426,7 +426,7 @@ export function CertificatesView({
                     <td className="col-nowrap">
                       <span className="status-badge info" title={certificate.type_name}>{certificate.type_name}</span>
                     </td>
-                    <td className="col-nowrap"><span className="table-cell-text" title={certificate.category}>{certificate.category}</span></td>
+                    <td className="col-nowrap"><span className="table-cell-text" title={certificate.category || "—"}>{certificate.category || "—"}</span></td>
                     <td className="col-nowrap" style={{ fontWeight: 600, color: "var(--text-secondary)" }}>
                       <span className="table-cell-text" title={certificate.platform || undefined}>
                         {certificate.platform || <span style={{ color: "var(--text-muted)", fontWeight: 400 }}>-</span>}

@@ -1,4 +1,5 @@
 import {
+  COC_CERTIFICATE_TYPE_NAME,
   EMARK_CERTIFICATE_TYPE_NAME,
   ROPS_OECD_CERTIFICATE_TYPE_NAME,
   EAC_CERTIFICATE_TYPE_NAME,
@@ -36,11 +37,16 @@ export const isRopsCertificateType = (type?: CertificateType) =>
 export const isEacCertificateType = (type?: Pick<CertificateType, "kind" | "name">) =>
   Boolean(type) && (type!.kind === "eac" || (!type!.kind && type!.name === EAC_CERTIFICATE_TYPE_NAME));
 
+export const isCocCertificateType = (type?: Pick<CertificateType, "kind" | "name">) =>
+  Boolean(type) && (type!.kind === "coc" || (!type!.kind && type!.name === COC_CERTIFICATE_TYPE_NAME));
+
 export const isWholeCertificate = (
   certificate: { category: string; certificate_role?: CertificateRole | "" | null; type_kind?: string; type_name?: string },
   type?: Pick<CertificateType, "kind" | "name">,
 ) => {
-  const isEac = isEacCertificateType(type ?? { kind: certificate.type_kind || "", name: certificate.type_name || "" });
+  const resolvedType = type ?? { kind: certificate.type_kind || "", name: certificate.type_name || "" };
+  if (isCocCertificateType(resolvedType)) return true;
+  const isEac = isEacCertificateType(resolvedType);
   if (isEac && certificate.certificate_role) return certificate.certificate_role === "whole";
   return isWholeCertificateCategory(certificate.category);
 };
