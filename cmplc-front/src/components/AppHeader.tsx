@@ -24,6 +24,7 @@ const tabTitles: Record<AppTab, string> = {
   regulations: "法规原文收录",
   certificates: "证书分类整理",
   settings: "系统类型与配置",
+  "operation-logs": "操作日志",
 };
 
 export function AppHeader() {

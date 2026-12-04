@@ -25,6 +25,17 @@ describe("FilePreviewModal", () => {
     render(<FilePreviewModal filePath="objects/aa.png" fileName="scan.png" onClose={vi.fn()} />);
     const image = (await screen.findByAltText("scan.png")) as HTMLImageElement;
     expect(image.src).toBe("blob:mock");
+    expect(screen.queryByRole("button", { name: "在新窗口打开" })).toBeNull();
+  });
+
+  it("opens pdf preview in a new window", async () => {
+    const openSpy = vi.spyOn(window, "open").mockImplementation(() => null);
+    vi.spyOn(api, "previewAttachment").mockResolvedValue({ url: "blob:mock", mime: "application/pdf", fileName: "scan.pdf" });
+    render(<FilePreviewModal filePath="objects/aa.pdf" fileName="scan.pdf" onClose={vi.fn()} />);
+    const openButton = await screen.findByRole("button", { name: "在新窗口打开" });
+    fireEvent.click(openButton);
+    expect(openSpy).toHaveBeenCalledWith("blob:mock", "_blank");
+    openSpy.mockRestore();
   });
 
   it("offers download when format unsupported", async () => {

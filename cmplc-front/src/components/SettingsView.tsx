@@ -3,7 +3,6 @@ import { Icons } from "../icons";
 import type { CertificateNumberConflictGroup, CertificateType, PlatformItem } from "../types";
 import type { ThemeMode } from "../hooks/useTheme";
 import { PlatformSettingsSection } from "./PlatformSettingsSection";
-import { OperationLogSection } from "./OperationLogSection";
 
 type SettingsViewProps = {
   certificateTypes: CertificateType[];
@@ -107,8 +106,6 @@ export function SettingsView({
         onAddPlatform={onAddPlatform}
         onDeletePlatform={onDeletePlatform}
       />
-
-      <OperationLogSection />
 
       {numberConflicts.length > 0 && (
         <div className="settings-section">

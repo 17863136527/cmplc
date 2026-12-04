@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, ApiError } from "../api";
 import { Icons } from "../icons";
 
@@ -18,10 +18,12 @@ export function FilePreviewModal({ filePath, fileName, onClose }: FilePreviewMod
   const [state, setState] = useState<PreviewState>({ status: "loading" });
   const [downloading, setDownloading] = useState(false);
   const [downloadError, setDownloadError] = useState<string | null>(null);
+  const openedExternally = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
     let objectUrl: string | null = null;
+    openedExternally.current = false;
     setState({ status: "loading" });
     api.previewAttachment(filePath)
       .then((result) => {
@@ -42,9 +44,16 @@ export function FilePreviewModal({ filePath, fileName, onClose }: FilePreviewMod
       });
     return () => {
       cancelled = true;
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
+      // 已在新窗口打开时保留 objectURL，否则新标签页里的 PDF 会变成空白页
+      if (objectUrl && !openedExternally.current) URL.revokeObjectURL(objectUrl);
     };
   }, [filePath]);
+
+  const handleOpenInNewWindow = () => {
+    if (state.status !== "ready") return;
+    openedExternally.current = true;
+    window.open(state.url, "_blank");
+  };
 
   const handleDownload = async () => {
     setDownloading(true);
@@ -91,6 +100,9 @@ export function FilePreviewModal({ filePath, fileName, onClose }: FilePreviewMod
         <div className="modal-footer">
           {downloadError && <span role="alert" style={{ color: "var(--danger, #c0392b)", fontSize: "13px" }}>下载失败：{downloadError}</span>}
           <button className="btn btn-secondary" onClick={onClose}>关闭</button>
+          {state.status === "ready" && state.mime === "application/pdf" && (
+            <button className="btn btn-secondary" onClick={handleOpenInNewWindow}>在新窗口打开</button>
+          )}
           <button className="btn btn-primary" onClick={() => void handleDownload()} disabled={downloading}>
             <Icons.Export /> 下载原件
           </button>

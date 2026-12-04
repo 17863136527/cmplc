@@ -11,6 +11,7 @@ import { RegulationFormModal } from "./components/RegulationFormModal";
 import { RegulationDetailModal } from "./components/RegulationDetailModal";
 import { RegulationsView } from "./components/RegulationsView";
 import { SettingsView } from "./components/SettingsView";
+import { OperationLogSection } from "./components/OperationLogSection";
 import { AppSidebar } from "./components/AppSidebar";
 import { AppHeader, PageToolbar } from "./components/AppHeader";
 import { ToastViewport } from "./components/ToastViewport";
@@ -493,6 +494,8 @@ export default function App() {
               onDeleteConflictCertificate={handleDeleteCertificate}
             />
           )}
+
+          {activeTab === "operation-logs" && <OperationLogSection />}
         </div>
       </main>
       </div>

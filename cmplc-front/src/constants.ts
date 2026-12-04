@@ -1,4 +1,4 @@
-export type AppTab = "dashboard" | "regulations" | "certificates" | "settings";
+export type AppTab = "dashboard" | "regulations" | "certificates" | "settings" | "operation-logs";
 
 export type TableKey = "regulations" | "certificates";
 

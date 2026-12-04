@@ -12,6 +12,7 @@ const navigation: Array<{ tab: AppTab; label: string; Icon: typeof Icons.Dashboa
   { tab: "regulations", label: "法规原文收录", Icon: Icons.Regulation },
   { tab: "certificates", label: "证书分类整理", Icon: Icons.Certificate },
   { tab: "settings", label: "类型与配置", Icon: Icons.Settings },
+  { tab: "operation-logs", label: "操作日志", Icon: Icons.OperationLog },
 ];
 
 export function AppSidebar({ activeTab, onChangeTab }: AppSidebarProps) {
