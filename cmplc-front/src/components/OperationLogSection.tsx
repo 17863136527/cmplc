@@ -26,17 +26,8 @@ export function OperationLogSection() {
   }, [action, load]);
 
   return (
-    <div className="settings-section">
-      <div className="settings-section-title">
-        <span>操作日志</span>
-        <button className="btn btn-secondary btn-sm" onClick={() => void load(action)} disabled={loading}>
-          刷新
-        </button>
-      </div>
-      <p className="settings-description">
-        记录证书与法规文本的上传、删除、下载与在线预览操作人及操作时间，仅显示最近 200 条。
-      </p>
-      <div className="filter-bar" style={{ marginBottom: "12px" }}>
+    <div className="glass-panel tab-panel list-panel">
+      <div className="filter-bar">
         <select
           className="form-control select-control filter-select filter-select-md"
           value={action}
@@ -48,6 +39,12 @@ export function OperationLogSection() {
             <option key={value} value={value}>{label}</option>
           ))}
         </select>
+        <button className="btn btn-secondary btn-sm" onClick={() => void load(action)} disabled={loading}>
+          刷新
+        </button>
+        <span style={{ color: "var(--text-muted)", fontSize: "13px" }}>
+          记录证书与法规文本的上传、删除、下载与在线预览操作人及操作时间，仅显示最近 200 条。
+        </span>
       </div>
       {error && <p role="alert" style={{ color: "var(--danger, #c0392b)" }}>加载操作日志失败：{error}</p>}
       <div className="table-wrapper">

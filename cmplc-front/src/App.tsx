@@ -332,7 +332,7 @@ export default function App() {
           onRetry={() => { void fetchData(); }}
         />
 
-        <div className={`content-body ${activeTab === "regulations" || activeTab === "certificates" ? "content-body--list" : ""}`}>
+        <div className={`content-body ${activeTab === "regulations" || activeTab === "certificates" || activeTab === "operation-logs" ? "content-body--list" : ""}`}>
           {loading && (
             <div className="loading-overlay" role="status" aria-live="polite">
               <div className="loading-indicator"><Icons.Loader /> 数据处理中，请稍候...</div>
