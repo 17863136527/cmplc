@@ -55,6 +55,8 @@ class Certificate(Base):
     is_placeholder: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, server_default=func.now())
+    created_by_name: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    created_by_username: Mapped[str | None] = mapped_column(String(128), nullable=True)
 
     certificate_type: Mapped[CertificateType] = relationship(back_populates="certificates")
 
@@ -70,6 +72,25 @@ class Regulation(Base):
     file_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, server_default=func.now())
+    created_by_name: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    created_by_username: Mapped[str | None] = mapped_column(String(128), nullable=True)
+
+
+class OperationLog(Base):
+    __tablename__ = "operation_logs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    username: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    name: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    # upload/delete/download/preview
+    action: Mapped[str] = mapped_column(String(16), nullable=False)
+    # certificate/regulation/package/attachment
+    target_kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    target_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    target_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    detail: Mapped[str | None] = mapped_column(String(512), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, server_default=func.now())
 
 

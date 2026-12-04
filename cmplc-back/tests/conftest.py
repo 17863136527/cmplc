@@ -25,7 +25,7 @@ def client(monkeypatch, tmp_path):
     database = ROOT / "test.db"
     if database.exists():
         with closing(sqlite3.connect(database)) as connection:
-            for table in ("annual_review_records", "certificate_links", "tire_pairings", "certificates", "regulations", "certificate_types", "attachments", "eac_category_tags", "platforms"):
+            for table in ("annual_review_records", "certificate_links", "tire_pairings", "certificates", "regulations", "certificate_types", "attachments", "eac_category_tags", "platforms", "operation_logs"):
                 connection.execute(f'DELETE FROM "{table}"')
             connection.commit()
     monkeypatch.setattr(settings, "LOCAL_STORAGE_DIR", str(tmp_path / "storage"))

@@ -1,0 +1,25 @@
+.file-preview-dialog {
+  width: min(960px, 92vw);
+  max-width: 960px;
+}
+
+.file-preview-body {
+  height: min(72vh, 780px);
+  overflow: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg-surface-elevated);
+}
+
+.file-preview-frame {
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+.file-preview-image {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}

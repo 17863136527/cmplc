@@ -53,6 +53,8 @@ export interface Certificate {
   is_placeholder?: boolean;
   sort_order?: number | null;
   created_at?: string;
+  created_by_name?: string | null;
+  created_by_username?: string | null;
 }
 
 export interface AnnualReviewRecord {
@@ -74,6 +76,23 @@ export interface Regulation {
   description: string | null;
   sort_order?: number | null;
   created_at?: string;
+  created_by_name?: string | null;
+  created_by_username?: string | null;
+}
+
+export type OperationAction = "upload" | "download" | "delete" | "preview";
+
+export interface OperationLog {
+  id: number;
+  user_id: string | null;
+  username: string | null;
+  name: string | null;
+  action: OperationAction;
+  target_kind: string;
+  target_id: number | null;
+  target_name: string | null;
+  detail: string | null;
+  created_at: string | null;
 }
 
 export interface CertificateLink {

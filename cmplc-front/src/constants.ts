@@ -10,6 +10,8 @@ export const DEFAULT_COLUMN_WIDTHS: Record<TableKey, Record<string, number>> = {
     title: 260,
     region: 112,
     category: 120,
+    importedAt: 150,
+    importedBy: 110,
     attachment: 190,
     actions: 96,
   },
@@ -24,6 +26,8 @@ export const DEFAULT_COLUMN_WIDTHS: Record<TableKey, Record<string, number>> = {
     expiry: 124,
     annualReview: 168,
     status: 124,
+    importedAt: 150,
+    importedBy: 110,
     attachment: 160,
     actions: 96,
   },
@@ -111,3 +115,17 @@ export const EMARK_COMPONENT_DETAIL_OPTIONS: Readonly<Record<string, readonly st
 
 export const DRAG_ACTIVATION_DELAY_MS = 300;
 export const DRAG_MOVE_TOLERANCE_PX = 6;
+
+export const OPERATION_ACTION_LABELS: Record<string, string> = {
+  upload: "上传",
+  download: "下载",
+  delete: "删除",
+  preview: "在线预览",
+};
+
+export const OPERATION_TARGET_LABELS: Record<string, string> = {
+  certificate: "证书",
+  regulation: "法规",
+  package: "分享包",
+  attachment: "附件",
+};

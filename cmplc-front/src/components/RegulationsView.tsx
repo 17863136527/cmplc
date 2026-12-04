@@ -103,6 +103,8 @@ export function RegulationsView({
     "title",
     "region",
     "category",
+    "importedAt",
+    "importedBy",
     "attachment",
     "actions",
   ];
@@ -192,6 +194,8 @@ export function RegulationsView({
               <col style={{ width: getEffectiveColumnWidth("title") }} />
               <col style={{ width: getEffectiveColumnWidth("region") }} />
               <col style={{ width: getEffectiveColumnWidth("category") }} />
+              <col style={{ width: getEffectiveColumnWidth("importedAt") }} />
+              <col style={{ width: getEffectiveColumnWidth("importedBy") }} />
               <col style={{ width: getEffectiveColumnWidth("attachment") }} />
               <col style={{ width: getEffectiveColumnWidth("actions") }} />
             </colgroup>
@@ -210,6 +214,8 @@ export function RegulationsView({
                 {renderResizableHeader("法规标题", "regulations", "title", { min: columnMinimums.title, max: 1200 })}
                 {renderResizableHeader("适用地区／体系", "regulations", "region", { min: columnMinimums.region, max: 1200 })}
                 {renderResizableHeader("法规分类", "regulations", "category", { min: columnMinimums.category, max: 1200 })}
+                {renderResizableHeader("导入时间", "regulations", "importedAt", { min: columnMinimums.importedAt, max: 1200 })}
+                {renderResizableHeader("导入者", "regulations", "importedBy", { min: columnMinimums.importedBy, max: 1200 })}
                 {renderResizableHeader("原文附件", "regulations", "attachment", { min: columnMinimums.attachment, max: 1200 })}
                 {renderResizableHeader("操作", "regulations", "actions", { min: columnMinimums.actions, max: 220, align: "right" })}
               </tr>
@@ -250,6 +256,14 @@ export function RegulationsView({
                     <span className="status-badge info" title={regulation.region}>{regulation.region}</span>
                   </td>
                   <td className="col-nowrap"><span className="table-cell-text" title={regulation.category}>{regulation.category}</span></td>
+                  <td className="col-nowrap" style={{ fontFamily: "var(--font-mono)", fontSize: "13px" }}>
+                    <span className="table-cell-text" title={regulation.created_at || undefined}>{regulation.created_at || "-"}</span>
+                  </td>
+                  <td className="col-nowrap">
+                    <span className="table-cell-text" title={regulation.created_by_name || undefined}>
+                      {regulation.created_by_name || <span style={{ color: "var(--text-muted)", fontWeight: 400 }}>-</span>}
+                    </span>
+                  </td>
                   <td className="col-attachment">
                     {regulation.file_path ? (
                       <div className="attachment-link" onClick={() => onOpenFile(regulation.file_path)}>

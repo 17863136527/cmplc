@@ -11,6 +11,7 @@ import type {
   ExportPackageReport,
   AnnualReviewRecord,
   ImportPackageReport,
+  OperationLog,
   PlaceholderComponentInput,
   PlatformItem,
   Regulation,
@@ -135,6 +136,28 @@ export const api = {
   exportCertificateBundle: async (certificateId: number, mode: CertificateBundleExportMode = "files") => {
     const result = await download(`/exports/bundles/${certificateId}?mode=${mode}`);
     return { ...(result.report as unknown as CertificateBundleExportReport), package_path: result.filename };
+  },
+  getOperationLogs: (action?: string) =>
+    request<OperationLog[]>(`/operation-logs${action ? `?action=${encodeURIComponent(action)}` : ""}`),
+  previewAttachment: async (filePath: string) => {
+    const headers = new Headers();
+    applyAuth(headers);
+    const response = await fetch(apiUrl(`/attachments/preview?file_path=${encodeURIComponent(filePath)}`), { headers, credentials: "include" });
+    if (response.status === 401) redirectToLogin();
+    if (!response.ok) throw new ApiError(response.status, await parseError(response));
+    const blob = await response.blob();
+    const disposition = response.headers.get("Content-Disposition") || "";
+    const matched = /filename\*=UTF-8''([^;]+)/.exec(disposition);
+    return {
+      url: URL.createObjectURL(blob),
+      mime: blob.type,
+      fileName: matched ? decodeURIComponent(matched[1]) : filePath.slice(filePath.lastIndexOf("/") + 1),
+    };
+  },
+  downloadAttachmentByPath: async (filePath: string, fileName?: string | null) => {
+    const params = new URLSearchParams({ file_path: filePath });
+    if (fileName) params.set("file_name", fileName);
+    return (await download(`/attachments/content?${params.toString()}`)).filename;
   },
   openAttachment: async (filePath: string) => {
     const headers = new Headers();

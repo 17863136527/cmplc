@@ -1,5 +1,5 @@
 import { useState, type Dispatch, type DragEvent, type SetStateAction } from "react";
-import { api, stagePendingFile } from "../api";
+import { stagePendingFile } from "../api";
 import type { CertificateFormState } from "../domain/certificateForm";
 import type { RegulationFormState } from "../components/RegulationFormModal";
 import type { ToastKind } from "../components/ToastViewport";
@@ -12,12 +12,14 @@ type AttachmentInputOptions = {
   showRegulationForm: boolean;
   setCertificateForm: Dispatch<SetStateAction<CertificateFormState>>;
   setRegulationForm: Dispatch<SetStateAction<RegulationFormState>>;
+  onOpenFile: (filePath: string) => void;
   notify: Notify;
 };
 
 export function useAttachmentInput({
   setCertificateForm,
   setRegulationForm,
+  onOpenFile,
   notify,
 }: AttachmentInputOptions) {
   const [isDraggingCert, setIsDraggingCert] = useState(false);
@@ -59,13 +61,8 @@ export function useAttachmentInput({
   return {
     isDraggingCert,
     isDraggingReg,
-    handleOpenFile: async (filePath: string | null) => {
-      if (!filePath) return;
-      try {
-        await api.openAttachment(filePath);
-      } catch (error) {
-        notify("error", "打开文件失败", String(error));
-      }
+    handleOpenFile: (filePath: string | null) => {
+      if (filePath) onOpenFile(filePath);
     },
     handleSelectFileForCert: () => selectFile("certificate"),
     handleSelectFileForReg: () => selectFile("regulation"),

@@ -5,6 +5,7 @@ import { CertificateFormModal } from "./components/CertificateFormModal";
 import { CertificateTypeModal } from "./components/CertificateTypeModal";
 import { CertificatesView } from "./components/CertificatesView";
 import { ConfirmDialog } from "./components/ConfirmDialog";
+import { FilePreviewModal } from "./components/FilePreviewModal";
 import { DashboardView } from "./components/DashboardView";
 import { RegulationFormModal } from "./components/RegulationFormModal";
 import { RegulationDetailModal } from "./components/RegulationDetailModal";
@@ -68,6 +69,7 @@ export default function App() {
   const [isPackageExportMode, setIsPackageExportMode] = useState(false);
   const [certificatePage, setCertificatePage] = useState(1);
   const [regulationPage, setRegulationPage] = useState(1);
+  const [previewFile, setPreviewFile] = useState<{ filePath: string; fileName: string | null } | null>(null);
   const { setColumnWidths, getColumnWidth } = useColumnWidths();
   const {
     toasts,
@@ -150,7 +152,8 @@ export default function App() {
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || confirmDialog || loading) return;
-      if (viewingCert) setViewingCert(null);
+      if (previewFile) setPreviewFile(null);
+      else if (viewingCert) setViewingCert(null);
       else if (viewingReg) setViewingReg(null);
       else if (showAddCert) setShowAddCert(false);
       else if (showAddReg) setShowAddReg(false);
@@ -158,7 +161,7 @@ export default function App() {
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [confirmDialog, loading, showAddCert, showAddReg, showAddType, viewingCert, viewingReg]);
+  }, [confirmDialog, loading, previewFile, showAddCert, showAddReg, showAddType, viewingCert, viewingReg]);
 
   const {
     processedCertificates,
@@ -214,6 +217,12 @@ export default function App() {
     setRegulationPage,
   });
 
+  const openFilePreview = (filePath: string) => {
+    const owner = certificates.find((item) => item.file_path === filePath)
+      || regulations.find((item) => item.file_path === filePath);
+    setPreviewFile({ filePath, fileName: owner?.file_name ?? null });
+  };
+
   const {
     isDraggingCert, isDraggingReg, handleOpenFile,
     handleSelectFileForCert, handleSelectFileForReg,
@@ -224,6 +233,7 @@ export default function App() {
     showRegulationForm: showAddReg,
     setCertificateForm: setCertForm,
     setRegulationForm: setRegForm,
+    onOpenFile: openFilePreview,
     notify,
   });
 
@@ -580,6 +590,13 @@ export default function App() {
           onDraftChange={annualReviewWorkflow.setDraft}
           onSubmit={annualReviewWorkflow.save}
           onClose={annualReviewWorkflow.close}
+        />
+      )}
+      {previewFile && (
+        <FilePreviewModal
+          filePath={previewFile.filePath}
+          fileName={previewFile.fileName}
+          onClose={() => setPreviewFile(null)}
         />
       )}
       <ToastViewport messages={toasts} onDismiss={dismissToast} />

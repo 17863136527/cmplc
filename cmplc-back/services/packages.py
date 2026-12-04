@@ -12,6 +12,7 @@ from models.entities import AnnualReviewRecord, Certificate, CertificateLink, Ce
 from services.numbers import normalize_certificate_number
 from services.records import (
     apply_certificate,
+    apply_creator,
     canonical_type_name,
     certificate_dict,
     infer_type_kind,
@@ -21,6 +22,7 @@ from services.records import (
     type_dict,
     validate_link_categories,
 )
+from services.audit import log_operation
 from services.attachments import register_attachment, require_attachment
 from services.package_limits import PackageReader
 from services.pairings import import_pairings, lock_pairings, validate_pairings
@@ -157,7 +159,7 @@ async def build_selection_package(session: AsyncSession, certificate_ids: list[i
     return buffer.getvalue(), report
 
 
-async def import_selection_package(session: AsyncSession, raw: bytes) -> dict:
+async def import_selection_package(session: AsyncSession, raw: bytes, *, operator: dict | None = None) -> dict:
     report = {
         "certificates_imported": 0,
         "certificates_skipped": 0,
@@ -327,6 +329,8 @@ async def import_selection_package(session: AsyncSession, raw: bytes) -> dict:
                 await session.flush()
                 await remember_eac_category(session, item, certificate_type)
                 await ensure_platforms_exist(session, parse_platform_list(item.platform))
+                apply_creator(item, operator)
+                await log_operation(session, operator, "upload", "certificate", item.id, item.name, "分享包导入")
                 if package_id is not None:
                     certificate_map[int(package_id)] = item.id
                 report["certificates_imported"] += 1
@@ -394,7 +398,10 @@ async def import_selection_package(session: AsyncSession, raw: bytes) -> dict:
                     file_path=imported[0] if imported else None,
                     file_name=imported[1] if imported else None,
                 )
+                apply_creator(item, operator)
                 session.add(item)
+                await session.flush()
+                await log_operation(session, operator, "upload", "regulation", item.id, item.title, "分享包导入")
                 report["regulations_imported"] += 1
             await session.flush()
     except Exception as error:

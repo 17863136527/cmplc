@@ -1,11 +1,13 @@
 import base64
 import json
+import mimetypes
 from urllib.parse import quote
 from typing import Literal
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel, model_validator
+from sqlalchemy import select
 from sqlalchemy.exc import DataError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -42,6 +44,7 @@ from services.records import (
     type_dict,
     update_order,
 )
+from services.audit import list_operation_logs, log_operation, operation_log_dict
 from services.storage import storage
 from services.attachments import register_attachment, require_attachment
 from services.package_limits import PackageLimitError
@@ -120,6 +123,16 @@ async def me(user: dict = Depends(get_current_user)):
         "department": user.get("department") or "",
         "can_edit": is_editor(user),
     }
+
+
+@router.get("/operation-logs")
+async def get_operation_logs(
+    action: str | None = None,
+    limit: int = Query(200, ge=1, le=500),
+    session: AsyncSession = Depends(get_db),
+    _: dict = Depends(get_current_user),
+):
+    return [operation_log_dict(item) for item in await list_operation_logs(session, action, limit)]
 
 
 @router.get("/certificate-types")
@@ -222,40 +235,54 @@ async def order_certificates(body: IdList, session: AsyncSession = Depends(get_d
 
 
 @router.post("/certificates")
-async def add_certificate(payload: dict, session: AsyncSession = Depends(get_db), _: dict = Depends(require_editor)):
+async def add_certificate(payload: dict, session: AsyncSession = Depends(get_db), user: dict = Depends(require_editor)):
     try:
-        item = await save_certificate(session, payload)
+        item = await save_certificate(session, payload, operator=user)
+        await log_operation(session, user, "upload", "certificate", item.id, item.name, "新建证书录入")
     except (RecordError, ValueError, IntegrityError, DataError) as error:
         _fail(error)
     return item.id
 
 
 @router.put("/certificates/{certificate_id}")
-async def update_certificate(certificate_id: int, payload: dict, session: AsyncSession = Depends(get_db), _: dict = Depends(require_editor)):
+async def update_certificate(certificate_id: int, payload: dict, session: AsyncSession = Depends(get_db), user: dict = Depends(require_editor)):
     try:
         item = await get_certificate(session, certificate_id)
+        previous_file = item.file_path
+        was_placeholder = bool(item.is_placeholder)
         await save_certificate(session, payload, item)
+        if was_placeholder and not item.is_placeholder:
+            await log_operation(session, user, "upload", "certificate", item.id, item.name, "补全占位证书")
+        elif item.file_path and item.file_path != previous_file:
+            await log_operation(session, user, "upload", "certificate", item.id, item.name, "更新附件")
     except (RecordError, ValueError, IntegrityError, DataError) as error:
         _fail(error)
 
 
 @router.delete("/certificates/{certificate_id}")
-async def remove_certificate(certificate_id: int, session: AsyncSession = Depends(get_db), _: dict = Depends(require_editor)):
+async def remove_certificate(certificate_id: int, session: AsyncSession = Depends(get_db), user: dict = Depends(require_editor)):
     try:
+        item = await get_certificate(session, certificate_id)
+        name = item.name
         await delete_certificate(session, certificate_id)
+        await log_operation(session, user, "delete", "certificate", certificate_id, name)
     except (RecordError, ValueError, DataError) as error:
         _fail(error)
 
 
 @router.put("/certificates/{certificate_id}/links")
-async def update_links(certificate_id: int, body: ChildLinks, session: AsyncSession = Depends(get_db), _: dict = Depends(require_editor)):
+async def update_links(certificate_id: int, body: ChildLinks, session: AsyncSession = Depends(get_db), user: dict = Depends(require_editor)):
     try:
-        return await replace_child_links(
+        result = await replace_child_links(
             session,
             certificate_id,
             body.component_certificate_ids or [],
             [item.model_dump() for item in (body.placeholder_components or [])],
+            operator=user,
         )
+        for placeholder in result["created_placeholders"]:
+            await log_operation(session, user, "upload", "certificate", placeholder["id"], placeholder["name"], "按编号自动占位")
+        return result
     except (RecordError, ValueError, IntegrityError, DataError) as error:
         _fail(error)
 
@@ -303,29 +330,36 @@ async def order_regulations(body: IdList, session: AsyncSession = Depends(get_db
 
 
 @router.post("/regulations")
-async def add_regulation(payload: dict, session: AsyncSession = Depends(get_db), _: dict = Depends(require_editor)):
+async def add_regulation(payload: dict, session: AsyncSession = Depends(get_db), user: dict = Depends(require_editor)):
     try:
-        item = await save_regulation(session, payload)
+        item = await save_regulation(session, payload, operator=user)
+        await log_operation(session, user, "upload", "regulation", item.id, item.title, "新建法规录入")
     except (RecordError, ValueError, DataError) as error:
         _fail(error)
     return item.id
 
 
 @router.put("/regulations/{regulation_id}")
-async def update_regulation(regulation_id: int, payload: dict, session: AsyncSession = Depends(get_db), _: dict = Depends(require_editor)):
+async def update_regulation(regulation_id: int, payload: dict, session: AsyncSession = Depends(get_db), user: dict = Depends(require_editor)):
     item = await session.get(Regulation, regulation_id)
     if item is None:
         raise HTTPException(status_code=404, detail="法规不存在。")
+    previous_file = item.file_path
     try:
         await save_regulation(session, payload, item)
+        if item.file_path and item.file_path != previous_file:
+            await log_operation(session, user, "upload", "regulation", item.id, item.title, "更新附件")
     except (RecordError, ValueError, DataError) as error:
         _fail(error)
 
 
 @router.delete("/regulations/{regulation_id}")
-async def remove_regulation(regulation_id: int, session: AsyncSession = Depends(get_db), _: dict = Depends(require_editor)):
+async def remove_regulation(regulation_id: int, session: AsyncSession = Depends(get_db), user: dict = Depends(require_editor)):
     try:
+        item = await session.get(Regulation, regulation_id)
+        title = item.title if item is not None else ""
         await delete_regulation(session, regulation_id)
+        await log_operation(session, user, "delete", "regulation", regulation_id, title)
     except (RecordError, ValueError, DataError) as error:
         _fail(error)
 
@@ -378,7 +412,7 @@ async def download_record_attachment(
     kind: str,
     record_id: int,
     session: AsyncSession = Depends(get_db),
-    _: dict = Depends(get_current_user),
+    user: dict = Depends(get_current_user),
 ):
     if kind == "certificate":
         item = await get_certificate(session, record_id)
@@ -397,6 +431,8 @@ async def download_record_attachment(
         _fail(error)
     except FileNotFoundError as error:
         raise HTTPException(status_code=404, detail="附件不存在。") from error
+    target_name = item.name if kind == "certificate" else item.title
+    await log_operation(session, user, "download", kind, record_id, target_name, item.file_name)
     return _download(item.file_name or "attachment", data, "application/octet-stream")
 
 
@@ -405,7 +441,7 @@ async def download_attachment(
     file_path: str = Query(...),
     file_name: str | None = None,
     session: AsyncSession = Depends(get_db),
-    _: dict = Depends(get_current_user),
+    user: dict = Depends(get_current_user),
 ):
     try:
         await require_attachment(session, file_path)
@@ -415,20 +451,55 @@ async def download_attachment(
     except FileNotFoundError as error:
         raise HTTPException(status_code=404, detail="附件不存在。") from error
     name = file_name or file_path.rsplit("/", 1)[-1]
+    await log_operation(session, user, "download", "attachment", None, name)
     return _download(name, data, "application/octet-stream")
 
 
+@router.get("/attachments/preview")
+async def preview_attachment(
+    file_path: str = Query(...),
+    session: AsyncSession = Depends(get_db),
+    user: dict = Depends(get_current_user),
+):
+    try:
+        await require_attachment(session, file_path)
+        data = storage.get(file_path)
+    except ValueError as error:
+        _fail(error)
+    except FileNotFoundError as error:
+        raise HTTPException(status_code=404, detail="附件不存在。") from error
+    certificate = await session.scalar(select(Certificate).where(Certificate.file_path == file_path))
+    regulation = None if certificate is not None else await session.scalar(select(Regulation).where(Regulation.file_path == file_path))
+    item = certificate if certificate is not None else regulation
+    name = (item.file_name if item is not None else None) or file_path.rsplit("/", 1)[-1]
+    media_type = mimetypes.guess_type(name)[0] or ""
+    if media_type != "application/pdf" and not media_type.startswith("image/"):
+        raise HTTPException(status_code=415, detail="该格式不支持在线预览，请下载查看。")
+    if certificate is not None:
+        await log_operation(session, user, "preview", "certificate", certificate.id, certificate.name, name)
+    elif regulation is not None:
+        await log_operation(session, user, "preview", "regulation", regulation.id, regulation.title, name)
+    else:
+        await log_operation(session, user, "preview", "attachment", None, name)
+    headers = {
+        "Content-Disposition": f"inline; filename*=UTF-8''{quote(name)}",
+        "Access-Control-Expose-Headers": "Content-Disposition",
+    }
+    return Response(content=data, media_type=media_type, headers=headers)
+
+
 @router.post("/exports/selection")
-async def export_selection(body: SelectionBody, session: AsyncSession = Depends(get_db), _: dict = Depends(get_current_user)):
+async def export_selection(body: SelectionBody, session: AsyncSession = Depends(get_db), user: dict = Depends(get_current_user)):
     try:
         content, report = await build_selection_package(session, body.certificate_ids, body.regulation_ids)
     except ValueError as error:
         _fail(error)
+    await log_operation(session, user, "download", "package", None, report["package_path"], f"证书 {len(body.certificate_ids)} 项 / 法规 {len(body.regulation_ids)} 项")
     return _download(report["package_path"], content, "application/zip", report)
 
 
 @router.post("/imports/selection")
-async def import_selection(file: UploadFile = File(...), session: AsyncSession = Depends(get_db), _: dict = Depends(require_editor)):
+async def import_selection(file: UploadFile = File(...), session: AsyncSession = Depends(get_db), user: dict = Depends(require_editor)):
     try:
         raw = bytearray()
         while True:
@@ -438,7 +509,7 @@ async def import_selection(file: UploadFile = File(...), session: AsyncSession =
             raw.extend(chunk)
             if len(raw) > settings.PACKAGE_MAX_UPLOAD_BYTES:
                 raise PackageLimitError("分享包压缩体积超过限制。")
-        return await import_selection_package(session, bytes(raw))
+        return await import_selection_package(session, bytes(raw), operator=user)
     except (ValueError, RecordError, IntegrityError, DataError) as error:
         _fail(error)
 
@@ -466,11 +537,14 @@ async def export_bundle(
     certificate_id: int,
     mode: Literal["files", "list"] = "files",
     session: AsyncSession = Depends(get_db),
-    _: dict = Depends(get_current_user),
+    user: dict = Depends(get_current_user),
 ):
     try:
         filename, content, report = await certificate_bundle(session, certificate_id, include_files=mode == "files")
     except ValueError as error:
         _fail(error)
+    if mode == "files":
+        item = await get_certificate(session, certificate_id)
+        await log_operation(session, user, "download", "certificate", certificate_id, item.name, "成套证书导出")
     media_type = "application/zip" if mode == "files" else "text/csv; charset=utf-8"
     return _download(filename, content, media_type, report)

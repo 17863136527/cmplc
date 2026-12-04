@@ -172,6 +172,8 @@ export function CertificatesView({
     "expiry",
     "annualReview",
     "status",
+    "importedAt",
+    "importedBy",
     "attachment",
     "actions",
   ];
@@ -339,6 +341,8 @@ export function CertificatesView({
               <col style={{ width: getEffectiveColumnWidth("expiry") }} />
               <col style={{ width: getEffectiveColumnWidth("annualReview") }} />
               <col style={{ width: getEffectiveColumnWidth("status") }} />
+              <col style={{ width: getEffectiveColumnWidth("importedAt") }} />
+              <col style={{ width: getEffectiveColumnWidth("importedBy") }} />
               <col style={{ width: getEffectiveColumnWidth("attachment") }} />
               <col style={{ width: getEffectiveColumnWidth("actions") }} />
             </colgroup>
@@ -363,6 +367,8 @@ export function CertificatesView({
                 {renderResizableHeader("有效期截止", "certificates", "expiry", { min: columnMinimums.expiry, max: 1200 })}
                 {renderResizableHeader("下次年审", "certificates", "annualReview", { min: columnMinimums.annualReview, max: 1200 })}
                 {renderResizableHeader("状态提醒", "certificates", "status", { min: columnMinimums.status, max: 1200 })}
+                {renderResizableHeader("导入时间", "certificates", "importedAt", { min: columnMinimums.importedAt, max: 1200 })}
+                {renderResizableHeader("导入者", "certificates", "importedBy", { min: columnMinimums.importedBy, max: 1200 })}
                 {renderResizableHeader("扫描件", "certificates", "attachment", { min: columnMinimums.attachment, max: 1200 })}
                 {renderResizableHeader("操作", "certificates", "actions", { min: columnMinimums.actions, max: 220, align: "right" })}
               </tr>
@@ -450,6 +456,14 @@ export function CertificatesView({
                     <td className="col-nowrap">
                       <span className={`status-badge ${certificate.statusInfo.color}`} title={certificate.statusInfo.label}>
                         {certificate.statusInfo.label}
+                      </span>
+                    </td>
+                    <td className="col-nowrap" style={{ fontFamily: "var(--font-mono)", fontSize: "13px" }}>
+                      <span className="table-cell-text" title={certificate.created_at || undefined}>{certificate.created_at || "-"}</span>
+                    </td>
+                    <td className="col-nowrap">
+                      <span className="table-cell-text" title={certificate.created_by_name || undefined}>
+                        {certificate.created_by_name || <span style={{ color: "var(--text-muted)", fontWeight: 400 }}>-</span>}
                       </span>
                     </td>
                     <td className="col-attachment">

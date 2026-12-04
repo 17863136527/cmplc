@@ -21,7 +21,7 @@ def _make_package(manifest: dict) -> bytes:
 
 
 def test_v1_initial_database_upgrades_cleanly_and_serves_all_apis(tmp_path):
-    """模拟系统最初版 (c1mplc0001) 存量数据一路升级到 head (c1mplc0009)，并用当前全部 API 实测读写与导出。"""
+    """模拟系统最初版 (c1mplc0001) 存量数据一路升级到 head (c1mplc0010)，并用当前全部 API 实测读写与导出。"""
     database = tmp_path / "initial_v1.db"
     assert migrate(database, "c1mplc0001").returncode == 0
 

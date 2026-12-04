@@ -53,6 +53,13 @@ def stamp(value: datetime | None) -> str | None:
     return value.strftime("%Y-%m-%d %H:%M:%S")
 
 
+def apply_creator(item, operator: dict | None) -> None:
+    if operator is None:
+        return
+    item.created_by_name = (operator.get("name") or "")[:128] or None
+    item.created_by_username = (operator.get("username") or "")[:128] or None
+
+
 def type_dict(item: CertificateType) -> dict:
     return {
         "id": item.id,
@@ -98,6 +105,8 @@ def certificate_dict(item: Certificate) -> dict:
         "is_placeholder": bool(item.is_placeholder),
         "sort_order": item.sort_order,
         "created_at": stamp(item.created_at),
+        "created_by_name": item.created_by_name,
+        "created_by_username": item.created_by_username,
     }
 
 
@@ -112,6 +121,8 @@ def regulation_dict(item: Regulation) -> dict:
         "description": item.description,
         "sort_order": item.sort_order,
         "created_at": stamp(item.created_at),
+        "created_by_name": item.created_by_name,
+        "created_by_username": item.created_by_username,
     }
 
 
@@ -384,7 +395,7 @@ async def delete_type(session: AsyncSession, type_id: int) -> None:
     await session.delete(item)
 
 
-async def save_certificate(session: AsyncSession, payload: dict, item: Certificate | None = None) -> Certificate:
+async def save_certificate(session: AsyncSession, payload: dict, item: Certificate | None = None, *, operator: dict | None = None) -> Certificate:
     certificate_type = await get_type(session, int(payload["type_id"]))
     completing_placeholder = bool(item is not None and item.is_placeholder and not payload.get("is_placeholder"))
     payload = classification_payload(
@@ -402,6 +413,8 @@ async def save_certificate(session: AsyncSession, payload: dict, item: Certifica
     previous_file = item.file_path if item else None
     previous_whole = is_whole_certificate(item) if item else None
     target = item or Certificate()
+    if item is None:
+        apply_creator(target, operator)
     apply_certificate(target, payload)
     target.certificate_type = certificate_type
     duplicate = await session.scalar(select(Certificate).where(Certificate.normalized_number == target.normalized_number))
@@ -427,13 +440,15 @@ async def delete_certificate(session: AsyncSession, certificate_id: int) -> None
     await release_file(session, file_path)
 
 
-async def save_regulation(session: AsyncSession, payload: dict, item: Regulation | None = None) -> Regulation:
+async def save_regulation(session: AsyncSession, payload: dict, item: Regulation | None = None, *, operator: dict | None = None) -> Regulation:
     title = (payload.get("title") or "").strip()
     if not title:
         raise RecordError("请填写法规标题")
     await require_attachment(session, payload.get("file_path"))
     previous_file = item.file_path if item else None
     target = item or Regulation()
+    if item is None:
+        apply_creator(target, operator)
     target.title = title
     target.region = payload["region"]
     target.category = payload["category"]
@@ -469,6 +484,7 @@ async def replace_child_links(
     whole_id: int,
     component_ids: list[int],
     placeholder_components: list[dict] | None = None,
+    operator: dict | None = None,
 ) -> dict:
     whole = await get_certificate(session, whole_id)
     if not is_whole_certificate(whole):
@@ -518,6 +534,7 @@ async def replace_child_links(
                 is_placeholder=True,
                 sort_order=0,
             )
+            apply_creator(placeholder, operator)
             try:
                 async with session.begin_nested():
                     session.add(placeholder)
