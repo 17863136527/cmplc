@@ -87,11 +87,11 @@ describe("matchesCertificateTypeFilters", () => {
 
   it("filters ROPS OECD certificates by ROPS kind and leaves other types unbranched", () => {
     const rops = createCertificate({ type_id: 2, category: "整车认证", rops_kind: "CODE 4(安全架)" });
-    const otherRops = createCertificate({ type_id: 2, category: "整车认证", rops_kind: "CODE 7(窄轮距安全架)" });
+    const otherRops = createCertificate({ type_id: 2, category: "整车认证", rops_kind: "CODE 7" });
     const otherType = createCertificate({ type_id: 3, category: "零部件认证", component_type: "灯具" });
 
-    expect(matchesCertificateTypeFilters(rops, certificateTypes, createFilterState({ selectedType: "2", selectedRopsKind: "CODE 4(安全架)" }))).toBe(true);
-    expect(matchesCertificateTypeFilters(otherRops, certificateTypes, createFilterState({ selectedType: "2", selectedRopsKind: "CODE 4(安全架)" }))).toBe(false);
-    expect(matchesCertificateTypeFilters(otherType, certificateTypes, createFilterState({ selectedType: "3", selectedRopsKind: "CODE 4(安全架)" }))).toBe(true);
+    expect(matchesCertificateTypeFilters(rops, certificateTypes, createFilterState({ selectedType: "2", selectedRopsKind: "CODE 4" }))).toBe(true);
+    expect(matchesCertificateTypeFilters(otherRops, certificateTypes, createFilterState({ selectedType: "2", selectedRopsKind: "CODE 4" }))).toBe(false);
+    expect(matchesCertificateTypeFilters(otherType, certificateTypes, createFilterState({ selectedType: "3", selectedRopsKind: "CODE 4" }))).toBe(true);
   });
 });

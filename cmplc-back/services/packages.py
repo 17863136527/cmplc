@@ -4,7 +4,7 @@ import uuid
 import zipfile
 from datetime import datetime
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -25,7 +25,8 @@ from services.attachments import register_attachment, require_attachment
 from services.package_limits import PackageReader
 from services.pairings import import_pairings, lock_pairings, validate_pairings
 from services.storage import storage
-from services.classification import classification_payload, is_eac_type, remember_eac_category, tag_insert_statement
+from services.classification import classification_payload, is_eac_type, is_whole_certificate, remember_eac_category, tag_insert_statement
+from services.platforms import ensure_platforms_exist, parse_platform_list
 
 
 def _flat_name(file_name: str | None, object_key: str) -> str:
@@ -129,6 +130,9 @@ async def build_selection_package(session: AsyncSession, certificate_ids: list[i
                 item.category.strip() for item in certificates
                 if is_eac_type(item.certificate_type) and item.category.strip()
             }),
+            "platforms": list(dict.fromkeys(
+                name for item in certificates for name in parse_platform_list(item.platform)
+            )),
             "regulations": [public_regulation(item) for item in regulations],
             "attachments": attachments,
             "certificate_links": [
@@ -185,6 +189,10 @@ async def import_selection_package(session: AsyncSession, raw: bytes) -> dict:
                 raise ValueError("分享包字段格式错误: eac_category_tags")
             for label in tags:
                 await session.execute(tag_insert_statement(label, session.bind.dialect.name))
+            manifest_platforms = manifest.get("platforms") or []
+            if not isinstance(manifest_platforms, list) or any(not isinstance(name, str) for name in manifest_platforms):
+                raise ValueError("分享包字段格式错误: platforms")
+            await ensure_platforms_exist(session, manifest_platforms)
             package_pairs = validate_pairings([
                 (int(pair["tire_certificate_id"]), int(pair["paired_tire_certificate_id"]))
                 for pair in manifest.get("tire_pairings") or []
@@ -252,8 +260,46 @@ async def import_selection_package(session: AsyncSession, raw: bytes) -> dict:
             for payload in manifest.get("certificates") or []:
                 package_id = payload.get("id")
                 normalized = normalize_certificate_number(payload.get("number") or "")
-                existing = await session.scalar(select(Certificate).where(Certificate.normalized_number == normalized))
+                existing = await session.scalar(
+                    select(Certificate)
+                    .options(selectinload(Certificate.certificate_type))
+                    .where(Certificate.normalized_number == normalized)
+                )
+                incoming_is_placeholder = bool(payload.get("is_placeholder", False))
                 if existing is not None:
+                    if existing.is_placeholder and not incoming_is_placeholder:
+                        package_type_id = payload.get("type_id")
+                        if package_type_id not in type_map:
+                            raise ValueError(f"无法解析证书类型：{payload.get('name')}")
+                        imported = await take_attachment(payload.get("file_path"), payload.get("file_name"))
+                        body = dict(payload)
+                        body["type_id"] = type_map[package_type_id]
+                        certificate_type = target_types[body["type_id"]]
+                        body = classification_payload(body, certificate_type, creating=False, existing=existing, legacy=True)
+                        body["is_placeholder"] = False
+                        body["sort_order"] = existing.sort_order
+                        if imported:
+                            body["file_path"], body["file_name"] = imported
+                        else:
+                            body["file_path"] = existing.file_path
+                            body["file_name"] = existing.file_name
+                        previous_whole = is_whole_certificate(existing)
+                        apply_certificate(existing, body)
+                        existing.certificate_type = certificate_type
+                        await session.flush()
+                        if previous_whole != is_whole_certificate(existing):
+                            invalid_direction = (
+                                CertificateLink.component_certificate_id
+                                if is_whole_certificate(existing)
+                                else CertificateLink.whole_certificate_id
+                            )
+                            await session.execute(delete(CertificateLink).where(invalid_direction == existing.id))
+                        await remember_eac_category(session, existing, certificate_type)
+                        await ensure_platforms_exist(session, parse_platform_list(existing.platform))
+                        if package_id is not None:
+                            certificate_map[int(package_id)] = existing.id
+                        report["certificates_imported"] += 1
+                        continue
                     if package_id is not None:
                         certificate_map[int(package_id)] = existing.id
                     report["certificates_skipped"] += 1
@@ -268,6 +314,7 @@ async def import_selection_package(session: AsyncSession, raw: bytes) -> dict:
                 body["type_id"] = type_map[package_type_id]
                 certificate_type = target_types[body["type_id"]]
                 body = classification_payload(body, certificate_type, creating=True, legacy=True)
+                body["is_placeholder"] = incoming_is_placeholder
                 body["sort_order"] = None
                 if imported:
                     body["file_path"], body["file_name"] = imported
@@ -279,6 +326,7 @@ async def import_selection_package(session: AsyncSession, raw: bytes) -> dict:
                 session.add(item)
                 await session.flush()
                 await remember_eac_category(session, item, certificate_type)
+                await ensure_platforms_exist(session, parse_platform_list(item.platform))
                 if package_id is not None:
                     certificate_map[int(package_id)] = item.id
                 report["certificates_imported"] += 1

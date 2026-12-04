@@ -51,22 +51,26 @@ export const PLATFORMS = [
   "P3000",
   "P4000",
   "P4000L",
+  "F3000",
   "F4000",
   "M2000",
   "M3000",
   "M4000/M5000",
-  "M6000及以上",
+  "M6000",
+  "M7000",
+  "M8000",
+  "E8000",
 ];
 
 export const ROPS_KIND_OPTIONS = [
-  "CODE 4(安全架)",
-  "CODE 4(驾驶室)",
-  "CODE 6(窄轮距前置安全架)",
-  "CODE 7(窄轮距安全架)",
+  "CODE 4",
+  "CODE 6",
+  "CODE 7",
 ];
 
 export const EMARK_CERTIFICATE_TYPE_NAME = "欧盟emark认证";
 export const ROPS_OECD_CERTIFICATE_TYPE_NAME = "ROPS OECD认证";
+export const COC_CERTIFICATE_TYPE_NAME = "整机COC文件";
 export const EMARK_CERTIFICATE_CATEGORIES = ["整机证书", "零部件证书"] as const;
 
 export const EMARK_COMPONENT_TYPES = [

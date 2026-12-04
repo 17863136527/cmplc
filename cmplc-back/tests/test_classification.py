@@ -167,7 +167,7 @@ def test_upgrade_v3_preserves_old_text_and_links(tmp_path):
     result = migrate(database)
     assert result.returncode == 0, result.stderr
     with closing(sqlite3.connect(database)) as connection:
-        assert connection.execute("SELECT kind FROM certificate_types").fetchall() == [("eac",)]
+        assert connection.execute("SELECT kind FROM certificate_types WHERE id = 1").fetchall() == [("eac",)]
         assert connection.execute("SELECT category, business_type, certificate_role FROM certificates ORDER BY id").fetchall() == [
             ("整车认证", None, "whole"), ("历史自定分项", None, "component"),
         ]

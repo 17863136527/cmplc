@@ -36,6 +36,10 @@ from services.storage import storage  # noqa: E402
 from services.classification import (  # noqa: E402
     classification_payload, is_eac_type, tag_insert_statement,
 )
+from services.platforms import (  # noqa: E402
+    DEFAULT_PLATFORMS, ensure_platforms_exist_sync, normalize_platform_value, parse_platform_list,
+)
+from services.rops import ROPS_COMPONENT_TYPE, normalize_rops_kind  # noqa: E402
 
 
 def source_type_configs(source: sqlite3.Connection) -> list[tuple[int, dict]]:
@@ -131,6 +135,15 @@ def import_database(source: sqlite3.Connection, session: Session, attachments: P
             )
         session.flush()
 
+    ensure_platforms_exist_sync(session, DEFAULT_PLATFORMS)
+    if "platforms" in tables:
+        source_platforms = [
+            row["name"]
+            for row in source.execute("SELECT name FROM platforms ORDER BY sort_order, id")
+            if row["name"]
+        ]
+        ensure_platforms_exist_sync(session, source_platforms)
+
     type_map: dict[int, int] = {}
     for source_id, config in configs:
         existing = session.scalar(select(CertificateType).where(CertificateType.name == config["name"]))
@@ -180,21 +193,27 @@ def import_database(source: sqlite3.Connection, session: Session, attachments: P
             file_path=file_path,
             file_name=file_name,
             notes=row["notes"],
-            platform=row["platform"] if "platform" in keys else None,
+            platform=normalize_platform_value(row["platform"]) if "platform" in keys else None,
             manufacturer=row["manufacturer"] if "manufacturer" in keys else None,
             component_type=row["component_type"] if "component_type" in keys else None,
-            component_detail=row["component_detail"] if "component_detail" in keys else None,
+            component_detail=(
+                normalize_rops_kind(row["component_detail"])
+                if "component_detail" in keys and "component_type" in keys and row["component_type"] == ROPS_COMPONENT_TYPE
+                else (row["component_detail"] if "component_detail" in keys else None)
+            ),
             model_type=row["model_type"] if "model_type" in keys else None,
             model_variant=row["model_variant"] if "model_variant" in keys else None,
-            rops_kind=row["rops_kind"] if "rops_kind" in keys else None,
+            rops_kind=normalize_rops_kind(row["rops_kind"]) if "rops_kind" in keys else None,
             tire_code=row["tire_code"] if "tire_code" in keys else None,
             tire_ply_rating=row["tire_ply_rating"] if "tire_ply_rating" in keys else None,
+            is_placeholder=bool(row["is_placeholder"]) if "is_placeholder" in keys else False,
             sort_order=row["sort_order"] or 0,
         )
         session.add(item)
         session.flush()
         if is_eac_type(certificate_type) and item.category.strip():
             session.execute(tag_insert_statement(item.category, session.bind.dialect.name))
+        ensure_platforms_exist_sync(session, parse_platform_list(item.platform))
         cert_map[row["id"]] = item.id
 
     if "eac_category_tags" in tables:

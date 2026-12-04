@@ -5,7 +5,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from fastapi.responses import Response
-from pydantic import BaseModel
+from pydantic import BaseModel, model_validator
 from sqlalchemy.exc import DataError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -47,6 +47,7 @@ from services.attachments import register_attachment, require_attachment
 from services.package_limits import PackageLimitError
 from core.config import settings
 from services.classification import list_eac_categories
+from services.platforms import create_platform, delete_platform, list_platforms
 
 router = APIRouter()
 
@@ -77,8 +78,20 @@ class IdList(BaseModel):
     ids: list[int]
 
 
+class PlaceholderComponentInput(BaseModel):
+    number: str
+    component_type: str | None = None
+
+
 class ChildLinks(BaseModel):
-    component_certificate_ids: list[int]
+    component_certificate_ids: list[int] | None = None
+    placeholder_components: list[PlaceholderComponentInput] | None = None
+
+    @model_validator(mode="after")
+    def require_at_least_one_field(self):
+        if self.component_certificate_ids is None and self.placeholder_components is None:
+            raise ValueError("必须显式提供 component_certificate_ids 或 placeholder_components。")
+        return self
 
 
 class ParentLinks(BaseModel):
@@ -92,6 +105,10 @@ class TireBody(BaseModel):
 class SelectionBody(BaseModel):
     certificate_ids: list[int] = []
     regulation_ids: list[int] = []
+
+
+class PlatformBody(BaseModel):
+    name: str
 
 
 @router.get("/me")
@@ -117,6 +134,38 @@ async def get_certificate_category_tags(
     _: dict = Depends(get_current_user),
 ):
     return await list_eac_categories(session)
+
+
+@router.get("/platforms")
+async def get_platforms(
+    session: AsyncSession = Depends(get_db),
+    _: dict = Depends(get_current_user),
+):
+    return await list_platforms(session)
+
+
+@router.post("/platforms")
+async def add_platform(
+    body: PlatformBody,
+    session: AsyncSession = Depends(get_db),
+    _: dict = Depends(require_editor),
+):
+    try:
+        return await create_platform(session, body.name)
+    except (RecordError, ValueError, IntegrityError, DataError) as error:
+        _fail(error)
+
+
+@router.delete("/platforms/{platform_id}")
+async def remove_platform(
+    platform_id: int,
+    session: AsyncSession = Depends(get_db),
+    _: dict = Depends(require_editor),
+):
+    try:
+        await delete_platform(session, platform_id)
+    except (RecordError, ValueError, DataError) as error:
+        _fail(error)
 
 
 @router.post("/certificate-types")
@@ -201,8 +250,13 @@ async def remove_certificate(certificate_id: int, session: AsyncSession = Depend
 @router.put("/certificates/{certificate_id}/links")
 async def update_links(certificate_id: int, body: ChildLinks, session: AsyncSession = Depends(get_db), _: dict = Depends(require_editor)):
     try:
-        await replace_child_links(session, certificate_id, body.component_certificate_ids)
-    except (RecordError, ValueError, DataError) as error:
+        return await replace_child_links(
+            session,
+            certificate_id,
+            body.component_certificate_ids or [],
+            [item.model_dump() for item in (body.placeholder_components or [])],
+        )
+    except (RecordError, ValueError, IntegrityError, DataError) as error:
         _fail(error)
 
 

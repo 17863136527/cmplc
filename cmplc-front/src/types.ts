@@ -10,6 +10,13 @@ export interface CertificateType {
   annual_review_reminder_days: number;
 }
 
+export interface PlatformItem {
+  id: number;
+  name: string;
+  sort_order: number;
+  certificate_count: number;
+}
+
 export type AnnualReviewPolicy = "inherit" | "custom" | "disabled";
 export type BusinessType = "收获机" | "拖拉机";
 export type CertificateRole = "whole" | "component";
@@ -43,6 +50,7 @@ export interface Certificate {
   rops_kind?: string | null;
   tire_code?: string | null;
   tire_ply_rating?: string | null;
+  is_placeholder?: boolean;
   sort_order?: number | null;
   created_at?: string;
 }
@@ -78,6 +86,19 @@ export interface CertificateNumberCandidate {
   name: string;
   number: string;
   certificate_type: string;
+  is_placeholder?: boolean;
+  parent_whole_ids?: number[];
+  parent_whole_names?: string[];
+}
+
+export interface PlaceholderComponentInput {
+  number: string;
+  component_type?: string | null;
+}
+
+export interface CertificateLinksUpdateResult {
+  created_placeholders?: Array<{ id: number; number: string; name: string }>;
+  linked_existing?: Array<{ id: number; number: string; name: string }>;
 }
 
 export interface CertificateNumberCheck {

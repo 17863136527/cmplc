@@ -1,7 +1,8 @@
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from models.entities import CertificateType
+from models.entities import CertificateType, Platform
+from services.platforms import DEFAULT_PLATFORMS
 
 # (名称, 标记kind, 默认有效期月, 到期提醒天)
 DEFAULT_TYPES = [
@@ -11,6 +12,7 @@ DEFAULT_TYPES = [
     ("ROPS OECD认证", "rops", None, 90),
     ("发动机mar-1认证", "", 60, 120),
     ("RPA4排放认证", "", 60, 90),
+    ("整机COC文件", "coc", None, 90),
 ]
 
 
@@ -30,4 +32,13 @@ async def seed_certificate_types(session: AsyncSession) -> None:
                 annual_review_reminder_days=90,
             )
         )
+    await session.flush()
+
+
+async def seed_platforms(session: AsyncSession) -> None:
+    count = await session.scalar(select(func.count()).select_from(Platform))
+    if count:
+        return
+    for sort_order, name in enumerate(DEFAULT_PLATFORMS):
+        session.add(Platform(name=name, sort_order=sort_order))
     await session.flush()

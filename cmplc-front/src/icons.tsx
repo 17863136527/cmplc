@@ -16,6 +16,7 @@ import {
   Info,
   LayoutDashboard,
   LoaderCircle,
+  Lock,
   Monitor,
   Moon,
   Pencil,
@@ -62,5 +63,6 @@ export const Icons = {
   ChevronRight: icon(ChevronRight, 18),
   Grip: icon(GripVertical, 16),
   Loader: icon(LoaderCircle, 18, "spin"),
+  Lock: icon(Lock, 15),
   Backup: icon(DatabaseBackup, 18),
 };

@@ -98,7 +98,10 @@ async def ledger_csv(session: AsyncSession, certificate_ids: list[int]) -> tuple
         children = [all_certificates[link.component_certificate_id] for link in links if link.whole_certificate_id == certificate.id and link.component_certificate_id in all_certificates]
         paired = all_certificates.get(pairings.get(certificate.id, -1))
         reminder = certificate.certificate_type.reminder_days if certificate.certificate_type else 90
-        status_label, days_left = expiry_status(certificate.expiry_date, reminder)
+        if certificate.is_placeholder:
+            status_label, days_left = "待补充", ""
+        else:
+            status_label, days_left = expiry_status(certificate.expiry_date, reminder)
         lines.append(
             csv_row(
                 [
@@ -205,7 +208,11 @@ async def certificate_bundle(session: AsyncSession, certificate_id: int, *, incl
     }
     if not include_files:
         for index, certificate in enumerate(records):
-            append_row(index, certificate, "", "已登记（未核验文件）" if certificate.file_path else "未上传")
+            if certificate.is_placeholder and not certificate.file_path:
+                status = "待补充"
+            else:
+                status = "已登记（未核验文件）" if certificate.file_path else "未上传"
+            append_row(index, certificate, "", status)
         filename = f"{sanitize_stem(whole.name)}_整套证书清单_{timestamp}.csv"
         report["package_path"] = filename
         return filename, csv_bytes(lines), report
@@ -214,7 +221,7 @@ async def certificate_bundle(session: AsyncSession, certificate_id: int, *, incl
         for index, certificate in enumerate(records):
             folder = "整机证书" if index == 0 else "关联证书"
             entry_path = ""
-            status = "无附件"
+            status = "待补充" if certificate.is_placeholder else "无附件"
             if certificate.file_path:
                 try:
                     await require_attachment(session, certificate.file_path)

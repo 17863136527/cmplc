@@ -9,7 +9,7 @@ from api.v1.catalog import router as catalog_router
 from core.config import settings
 from core.database import engine
 from core.migrations import run_migrations
-from services.seed import seed_certificate_types
+from services.seed import seed_certificate_types, seed_platforms
 from services.storage import storage
 
 logger = logging.getLogger("uvicorn.error")
@@ -23,6 +23,7 @@ async def lifespan(app: FastAPI):
     await asyncio.to_thread(run_migrations)
     async with AsyncSession(engine, expire_on_commit=False) as session:
         await seed_certificate_types(session)
+        await seed_platforms(session)
         await session.commit()
     storage.ensure_ready()
     yield

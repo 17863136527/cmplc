@@ -65,17 +65,18 @@ export function CertificateDetailModal({
   const { canEdit } = useAuth();
   const status = getStatus(certificate);
   const linkedComponents = getLinkedComponentCertificates(certificate.id);
+  const linkedPlaceholderCount = linkedComponents.filter((item) => Boolean(item.is_placeholder)).length;
   const parentWholes = getParentWholeCertificates(certificate.id);
   const pairedTire = getPairedTireCertificate(certificate.id);
   const detailFields: CertificateDetailField[] = [
     { label: "业务类型", value: certificate.business_type || "" },
     { label: "证书编号", value: certificate.number, mono: true },
     { label: "证书类型", value: certificate.type_name || "未记录" },
-    { label: "整理分类", value: certificate.category },
+    ...(certificate.category ? [{ label: "整理分类", value: certificate.category }] : []),
     { label: "平台分类", value: certificate.platform || "未分类" },
     { label: "状态提醒", value: status.label, tone: status.color },
     { label: "发证日期", value: certificate.issue_date || "未记录", mono: true },
-    { label: "有效期截止", value: certificate.expiry_date || "长期有效", mono: true },
+    { label: "有效期截止", value: certificate.is_placeholder ? "待补充" : certificate.expiry_date || "长期有效", mono: !certificate.is_placeholder },
   ];
   if (isEacCertificateType({ kind: certificate.type_kind || "", name: certificate.type_name || "" })) {
     detailFields.push({ label: "证书层级", value: isWholeCertificate(certificate) ? "整机证书" : "零部件证书" });
@@ -104,6 +105,22 @@ export function CertificateDetailModal({
           <button className="close-btn" onClick={onClose} aria-label="关闭证书详情" title="关闭"><Icons.Close /></button>
         </div>
         <div className="modal-body certificate-detail-body">
+          {certificate.is_placeholder && (
+            <div className="placeholder-banner" role="note">
+              <div className="placeholder-banner-copy">
+                <span className="placeholder-banner-icon"><Icons.Info /></span>
+                <div>
+                  <strong>待补充占位证书</strong>
+                  <p>由整机证书按编号自动占位创建，尚未完善名称、零部件细分、有效期及扫描件。</p>
+                </div>
+              </div>
+              {canEdit && (
+                <button type="button" className="btn btn-primary btn-sm" onClick={() => onEdit(certificate)}>
+                  立即补全信息
+                </button>
+              )}
+            </div>
+          )}
           <section className="certificate-detail-summary">
             <h3>{certificate.name}</h3>
             <dl className="certificate-detail-grid">
@@ -199,7 +216,9 @@ export function CertificateDetailModal({
             <h4 style={{ fontSize: "13px", color: "var(--text-secondary)", marginBottom: "8px" }}>证书关联关系</h4>
             {isWholeCertificate(certificate) && (
               <details key={certificate.id} className="relation-summary">
-                <summary>关联证书（{linkedComponents.length}）</summary>
+                <summary>
+                  关联证书（{linkedComponents.length}{linkedPlaceholderCount > 0 ? ` · 含 ${linkedPlaceholderCount} 条待补充` : ""}）
+                </summary>
                 <div className="relation-detail-list">
                 {linkedComponents.length === 0 ? (
                   <span className="relation-empty">暂无关联下属证书。</span>
@@ -274,7 +293,7 @@ export function CertificateDetailModal({
           <button className="btn btn-secondary" onClick={() => onExportRelations(certificate)}>
             <Icons.Export /> 导出关系表
           </button>
-          {canEdit && <button className="btn btn-primary" onClick={() => onEdit(certificate)}>编辑证书</button>}
+          {canEdit && <button className="btn btn-primary" onClick={() => onEdit(certificate)}>{certificate.is_placeholder ? "补全证书信息" : "编辑证书"}</button>}
         </div>
       </div>
     </div>

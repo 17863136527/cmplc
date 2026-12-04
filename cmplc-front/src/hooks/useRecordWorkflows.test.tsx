@@ -152,4 +152,42 @@ describe("record repair workflows", () => {
     expect(settings.notify).toHaveBeenCalledWith("warning", "证书已保存，列表刷新失败", expect.any(String));
     expect(settings.notify.mock.calls.some((call) => call[0] === "error")).toBe(false);
   });
+
+  it("preserves merged placeholder parent links when retrying after a follow-up link failure", async () => {
+    const settings = options();
+    vi.mocked(api.updateCertificateParentLinks)
+      .mockRejectedValueOnce(new Error("network blip"))
+      .mockResolvedValueOnce(undefined);
+    const { result } = renderHook(() => useRecordWorkflows(settings));
+    act(() => result.current.setCertForm({
+      ...createCertificateForm(),
+      business_type: "拖拉机",
+      name: "正式部件",
+      number: "P-MERGE-1",
+      type_id: "1",
+      category: "零部件证书",
+      component_type: "座椅",
+      parent_whole_ids: [],
+    }));
+
+    // 首次合并提交：updateCertificate 成功，但 updateCertificateParentLinks 失败
+    await act(async () => {
+      await result.current.handleSaveCertificate(undefined, true, {
+        id: 88,
+        name: "待补充证书（P-MERGE-1）",
+        number: "P-MERGE-1",
+        certificate_type: "欧盟emark认证",
+        is_placeholder: true,
+        parent_whole_ids: [10, 20],
+        parent_whole_names: ["整机A", "整机B"],
+      });
+    });
+    expect(api.updateCertificateParentLinks).toHaveBeenLastCalledWith(88, [10, 20]);
+
+    // 用户直接点击保存重试（不再传入 mergePlaceholder）：必须仍保留 [10, 20]，绝不清空为 []
+    await act(async () => {
+      await result.current.handleSaveCertificate(event(), true);
+    });
+    expect(api.updateCertificateParentLinks).toHaveBeenLastCalledWith(88, [10, 20]);
+  });
 });

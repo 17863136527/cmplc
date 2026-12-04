@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CertificateType } from "../types";
-import { applyCertificateTypeChange, createCertificateForm } from "./certificateForm";
+import { applyCertificateTypeChange, createCertificateForm, toCertificatePayload } from "./certificateForm";
 
 const types: CertificateType[] = [
   { id: 1, name: "俄罗斯CU认证", kind: "", default_validity_months: 60, reminder_days: 90, annual_review_enabled: false, annual_review_interval_months: 12, annual_review_reminder_days: 90 },
@@ -72,5 +72,28 @@ describe("certificate form pure logic", () => {
       component_detail: "牌照灯",
       issue_date: "2024-01-31",
     });
+  });
+
+  it("preserves category when editing an emark whole certificate and toggling through COC and back", () => {
+    const cocType: CertificateType = {
+      id: 3,
+      name: "整机COC文件",
+      kind: "coc",
+      default_validity_months: null,
+      reminder_days: 90,
+      annual_review_enabled: false,
+      annual_review_interval_months: 12,
+      annual_review_reminder_days: 90,
+    };
+    const allTypes = [...types, cocType];
+    const editingWhole = { ...createCertificateForm(), type_id: "2", category: "整机证书", related_component_ids: [10] };
+
+    const viaCoc = applyCertificateTypeChange(editingWhole, "3", allTypes, new Date("2026-07-11T00:00:00.000Z"), true);
+    expect(viaCoc.category).toBe("整机证书");
+    expect(toCertificatePayload(viaCoc, null, null, cocType).category).toBe("");
+
+    const backToEmark = applyCertificateTypeChange(viaCoc, "2", allTypes, new Date("2026-07-11T00:00:00.000Z"), true);
+    expect(backToEmark.category).toBe("整机证书");
+    expect(backToEmark.related_component_ids).toEqual([10]);
   });
 });

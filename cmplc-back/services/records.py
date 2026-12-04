@@ -1,6 +1,7 @@
 from datetime import datetime
 
 from sqlalchemy import delete, func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -12,13 +13,17 @@ from services.pairings import lock_pairings
 from services.classification import (
     EAC_TYPE, WHOLE_CATEGORIES, classification_payload, is_whole_certificate, remember_eac_category,
 )
+from services.platforms import ensure_platforms_exist, normalize_platform_value, parse_platform_list
+from services.rops import ROPS_COMPONENT_TYPE, normalize_rops_kind
 
 # 内置类型的稳定标记：名称可改，kind 不可改
 EMARK_KIND = "emark"
 ROPS_KIND = "rops"
+COC_KIND = "coc"
 # 历史名称，仅用于导入归一化与错误提示
 EMARK_TYPE = "欧盟emark认证"
 ROPS_TYPE = "ROPS OECD认证"
+COC_TYPE = "整机COC文件"
 # 便携版/分享包里出现过的 e-mark 名称变体，导入时统一归一化，避免类型继续分裂
 EMARK_NAME_VARIANTS = {"欧盟e-mark认证", "欧盟E-MARK认证", "E-mark认证", "E-MARK认证", "emark认证"}
 
@@ -29,7 +34,7 @@ def canonical_type_name(name: str) -> str:
 
 
 def infer_type_kind(name: str, explicit_kind: str | None = None) -> str:
-    if explicit_kind in {EMARK_KIND, ROPS_KIND, "eac"}:
+    if explicit_kind in {EMARK_KIND, ROPS_KIND, "eac", COC_KIND}:
         return explicit_kind
     if name in {EMARK_TYPE, *EMARK_NAME_VARIANTS}:
         return EMARK_KIND
@@ -37,6 +42,8 @@ def infer_type_kind(name: str, explicit_kind: str | None = None) -> str:
         return ROPS_KIND
     if name == EAC_TYPE:
         return "eac"
+    if name == COC_TYPE:
+        return COC_KIND
     return ""
 
 
@@ -88,6 +95,7 @@ def certificate_dict(item: Certificate) -> dict:
         "rops_kind": item.rops_kind,
         "tire_code": item.tire_code,
         "tire_ply_rating": item.tire_ply_rating,
+        "is_placeholder": bool(item.is_placeholder),
         "sort_order": item.sort_order,
         "created_at": stamp(item.created_at),
     }
@@ -126,10 +134,32 @@ class RecordError(Exception):
     pass
 
 
-def validate_certificate(payload: dict, certificate_type: CertificateType, creating: bool) -> None:
+def is_emark_type(certificate_type: CertificateType | None) -> bool:
+    return bool(certificate_type) and (
+        certificate_type.kind == EMARK_KIND
+        or (not certificate_type.kind and certificate_type.name == EMARK_TYPE)
+    )
+
+
+def placeholder_certificate_name(number: str, component_type: str | None = None) -> str:
+    clean_type = (component_type or "").strip()
+    prefix = f"{clean_type}（" if clean_type else "待补充证书（"
+    suffix = "）"
+    max_number_len = max(1, 255 - len(prefix) - len(suffix))
+    trimmed_number = number[:max_number_len]
+    return f"{prefix}{trimmed_number}{suffix}"[:255]
+
+
+def validate_certificate(
+    payload: dict,
+    certificate_type: CertificateType,
+    creating: bool,
+    *,
+    completing_placeholder: bool = False,
+) -> None:
     if not has_text(payload.get("name")) or not has_text(payload.get("number")):
         raise RecordError("证书名称和编号均为必填项。")
-    if not creating:
+    if not creating and not completing_placeholder:
         return
     category = payload.get("category") or ""
     kind = certificate_type.kind or ""
@@ -138,16 +168,23 @@ def validate_certificate(payload: dict, certificate_type: CertificateType, creat
     if kind == EMARK_KIND and category in WHOLE_CATEGORIES:
         if not has_text(payload.get("model_type")) or not has_text(payload.get("model_variant")):
             raise RecordError("录入欧盟emark整机证书时，型式(type)和变型(variant)为必填项。")
-    if kind == EMARK_KIND and category == "零部件证书" and payload.get("component_type") == "轮胎":
-        if not has_text(payload.get("tire_code")) or not has_text(payload.get("tire_ply_rating")):
-            raise RecordError("新建欧盟emark轮胎证书时，轮胎代号和层级为必填项。")
-    if (
-        kind == EMARK_KIND
-        and category == "零部件证书"
-        and payload.get("component_type") in {"翻车保护结构(ROPS)", "玻璃"}
-        and not has_text(payload.get("component_detail"))
-    ):
-        raise RecordError("新建欧盟emark ROPS或玻璃证书时，细分类型为必填项。")
+    if kind == EMARK_KIND and category == "零部件证书":
+        if completing_placeholder and not has_text(payload.get("component_type")):
+            raise RecordError("补全欧盟emark零部件证书时，零部件类型为必填项。")
+        if payload.get("component_type") == "轮胎":
+            if not has_text(payload.get("tire_code")) or not has_text(payload.get("tire_ply_rating")):
+                raise RecordError("新建欧盟emark轮胎证书时，轮胎代号和层级为必填项。")
+        if (
+            payload.get("component_type") in {"翻车保护结构(ROPS)", "玻璃"}
+            and not has_text(payload.get("component_detail"))
+        ):
+            raise RecordError("新建欧盟emark ROPS或玻璃证书时，细分类型为必填项。")
+        if (
+            completing_placeholder
+            and payload.get("component_type") in {"灯具", "机械联结装置"}
+            and not has_text(payload.get("component_detail"))
+        ):
+            raise RecordError("补全欧盟emark灯具或机械联结装置证书时，细分类型为必填项。")
 
 
 def apply_certificate(item: Certificate, payload: dict) -> None:
@@ -157,7 +194,7 @@ def apply_certificate(item: Certificate, payload: dict) -> None:
     if not item.normalized_number:
         raise RecordError("证书编号无效。")
     item.type_id = payload["type_id"]
-    item.category = payload["category"]
+    item.category = (payload.get("category") or "").strip()
     if "business_type" in payload:
         item.business_type = payload["business_type"]
     if "certificate_role" in payload:
@@ -171,15 +208,22 @@ def apply_certificate(item: Certificate, payload: dict) -> None:
     item.file_path = payload.get("file_path")
     item.file_name = payload.get("file_name")
     item.notes = payload.get("notes")
-    item.platform = payload.get("platform")
+    item.platform = normalize_platform_value(payload.get("platform"))
     item.manufacturer = payload.get("manufacturer")
     item.component_type = payload.get("component_type")
-    item.component_detail = payload.get("component_detail")
+    raw_component_detail = payload.get("component_detail")
+    item.component_detail = (
+        normalize_rops_kind(raw_component_detail)
+        if item.component_type == ROPS_COMPONENT_TYPE
+        else raw_component_detail
+    )
     item.model_type = payload.get("model_type")
     item.model_variant = payload.get("model_variant")
-    item.rops_kind = payload.get("rops_kind")
+    item.rops_kind = normalize_rops_kind(payload.get("rops_kind"))
     item.tire_code = payload.get("tire_code")
     item.tire_ply_rating = payload.get("tire_ply_rating")
+    if "is_placeholder" in payload:
+        item.is_placeholder = bool(payload["is_placeholder"])
     if payload.get("sort_order") is not None:
         item.sort_order = payload["sort_order"]
 
@@ -256,16 +300,27 @@ async def number_check(session: AsyncSession, number: str, exclude_id: int | Non
     normalized = normalize_certificate_number(number)
     similar = similarity_key(number)
     certificates = await list_certificates(session)
+    by_id = {item.id: item for item in certificates}
+    links = await list_links(session)
+    parents_by_component: dict[int, list[Certificate]] = {}
+    for link in links:
+        whole = by_id.get(link.whole_certificate_id)
+        if whole is not None:
+            parents_by_component.setdefault(link.component_certificate_id, []).append(whole)
     exact = []
     similar_candidates = []
     for item in certificates:
         if exclude_id is not None and item.id == exclude_id:
             continue
+        parents = parents_by_component.get(item.id, [])
         candidate = {
             "id": item.id,
             "name": item.name,
             "number": item.number,
             "certificate_type": item.certificate_type.name if item.certificate_type else "",
+            "is_placeholder": bool(item.is_placeholder),
+            "parent_whole_ids": [parent.id for parent in parents],
+            "parent_whole_names": [parent.name for parent in parents],
         }
         if item.normalized_number == normalized and normalized:
             exact.append(candidate)
@@ -304,7 +359,7 @@ async def save_type(session: AsyncSession, payload: dict, item: CertificateType 
         raise RecordError("证书类型名称已存在。")
     target = item or CertificateType()
     target.name = name
-    if "kind" in payload and payload["kind"] not in {"", EMARK_KIND, ROPS_KIND, "eac"}:
+    if "kind" in payload and payload["kind"] not in {"", EMARK_KIND, ROPS_KIND, "eac", COC_KIND}:
         raise RecordError("证书类型标记无效。")
     if payload.get("kind"):
         # 前端不传 kind 时保留原标记，避免改名后丢失 e-mark/ROPS 识别
@@ -331,8 +386,18 @@ async def delete_type(session: AsyncSession, type_id: int) -> None:
 
 async def save_certificate(session: AsyncSession, payload: dict, item: Certificate | None = None) -> Certificate:
     certificate_type = await get_type(session, int(payload["type_id"]))
-    payload = classification_payload(payload, certificate_type, creating=item is None, existing=item)
-    validate_certificate(payload, certificate_type, item is None)
+    completing_placeholder = bool(item is not None and item.is_placeholder and not payload.get("is_placeholder"))
+    payload = classification_payload(
+        payload,
+        certificate_type,
+        creating=(item is None or completing_placeholder),
+        existing=item,
+    )
+    if completing_placeholder:
+        payload["is_placeholder"] = False
+    elif item is None and "is_placeholder" not in payload:
+        payload["is_placeholder"] = False
+    validate_certificate(payload, certificate_type, item is None, completing_placeholder=completing_placeholder)
     await require_attachment(session, payload.get("file_path"))
     previous_file = item.file_path if item else None
     previous_whole = is_whole_certificate(item) if item else None
@@ -345,6 +410,7 @@ async def save_certificate(session: AsyncSession, payload: dict, item: Certifica
     session.add(target)
     await session.flush()
     await remember_eac_category(session, target, certificate_type)
+    await ensure_platforms_exist(session, parse_platform_list(target.platform))
     if previous_whole is not None and previous_whole != is_whole_certificate(target):
         invalid_direction = CertificateLink.component_certificate_id if is_whole_certificate(target) else CertificateLink.whole_certificate_id
         await session.execute(delete(CertificateLink).where(invalid_direction == target.id))
@@ -398,17 +464,89 @@ def validate_link_categories(whole: Certificate, component: Certificate) -> None
         raise RecordError("关联必须从整机/整车证书指向非整机/整车证书。")
 
 
-async def replace_child_links(session: AsyncSession, whole_id: int, component_ids: list[int]) -> None:
+async def replace_child_links(
+    session: AsyncSession,
+    whole_id: int,
+    component_ids: list[int],
+    placeholder_components: list[dict] | None = None,
+) -> dict:
     whole = await get_certificate(session, whole_id)
     if not is_whole_certificate(whole):
         raise RecordError("只有整机/整车证书可以设置下属证书。")
+    final_ids: list[int] = list(dict.fromkeys(component_ids))
+    created_placeholders: list[dict] = []
+    linked_existing: list[dict] = []
+    pending_items = [item for item in (placeholder_components or []) if has_text(item.get("number"))]
+    if pending_items:
+        if not is_emark_type(whole.certificate_type):
+            raise RecordError("仅欧盟emark整机证书支持按编号自动创建占位证书。")
+        seen_normalized: set[str] = set()
+        for entry in pending_items:
+            raw_number = str(entry.get("number") or "").strip()
+            if len(raw_number) > 255:
+                raise RecordError("证书编号长度不能超过 255 个字符。")
+            normalized = normalize_certificate_number(raw_number)
+            if not normalized or normalized in seen_normalized:
+                continue
+            seen_normalized.add(normalized)
+            existing = await session.scalar(
+                select(Certificate)
+                .options(selectinload(Certificate.certificate_type))
+                .where(Certificate.normalized_number == normalized)
+            )
+            if existing is not None:
+                validate_link_categories(whole, existing)
+                if existing.id not in final_ids:
+                    final_ids.append(existing.id)
+                linked_existing.append({"id": existing.id, "number": existing.number, "name": existing.name})
+                continue
+            component_type = (str(entry.get("component_type") or "").strip()) or None
+            if component_type and len(component_type) > 128:
+                raise RecordError("零部件类型长度不能超过 128 个字符。")
+            placeholder = Certificate(
+                name=placeholder_certificate_name(raw_number, component_type),
+                number=raw_number,
+                normalized_number=normalized,
+                type_id=whole.type_id,
+                category="零部件证书",
+                business_type=whole.business_type,
+                platform=whole.platform,
+                component_type=component_type,
+                issue_date=None,
+                expiry_date=None,
+                annual_review_policy="inherit",
+                is_placeholder=True,
+                sort_order=0,
+            )
+            try:
+                async with session.begin_nested():
+                    session.add(placeholder)
+                    placeholder.certificate_type = whole.certificate_type
+                    await session.flush()
+            except IntegrityError:
+                winner = await session.scalar(
+                    select(Certificate)
+                    .options(selectinload(Certificate.certificate_type))
+                    .where(Certificate.normalized_number == normalized)
+                )
+                if winner is None:
+                    raise
+                validate_link_categories(whole, winner)
+                if winner.id not in final_ids:
+                    final_ids.append(winner.id)
+                linked_existing.append({"id": winner.id, "number": winner.number, "name": winner.name})
+                continue
+            final_ids.append(placeholder.id)
+            created_placeholders.append({"id": placeholder.id, "number": placeholder.number, "name": placeholder.name})
+
     await session.execute(delete(CertificateLink).where(CertificateLink.whole_certificate_id == whole_id))
-    for component_id in dict.fromkeys(component_ids):
+    for component_id in dict.fromkeys(final_ids):
         if component_id == whole_id:
             raise RecordError("证书不能关联自己。")
         validate_link_categories(whole, await get_certificate(session, component_id))
         session.add(CertificateLink(whole_certificate_id=whole_id, component_certificate_id=component_id))
     await session.flush()
+    return {"created_placeholders": created_placeholders, "linked_existing": linked_existing}
 
 
 async def replace_parent_links(session: AsyncSession, component_id: int, whole_ids: list[int]) -> None:

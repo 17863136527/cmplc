@@ -52,6 +52,7 @@ class Certificate(Base):
     rops_kind: Mapped[str | None] = mapped_column(String(128), nullable=True)
     tire_code: Mapped[str | None] = mapped_column(String(128), nullable=True)
     tire_ply_rating: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    is_placeholder: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, server_default=func.now())
 
@@ -120,6 +121,14 @@ class EacCategoryTag(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     label: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+
+
+class Platform(Base):
+    __tablename__ = "platforms"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
 
 
 class TirePairingLock(Base):

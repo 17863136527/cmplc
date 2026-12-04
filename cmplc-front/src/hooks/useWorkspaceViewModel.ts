@@ -27,6 +27,7 @@ type WorkspaceViewModelOptions = {
   selectedRopsKind: string;
   selectedPlatform: string;
   annualReviewFocus: boolean;
+  placeholderOnly?: boolean;
   selectedCertificateIds: number[];
   selectedRegulationIds: number[];
   certificatePage: number;
@@ -36,6 +37,9 @@ type WorkspaceViewModelOptions = {
 };
 
 function getCertificateStatus(certificate: Certificate, certificateTypes: CertificateType[], today: string) {
+  if (certificate.is_placeholder) {
+    return { status: "placeholder", label: "待补充", color: "placeholder", daysLeft: null };
+  }
   if (!certificate.expiry_date) {
     return { status: "active", label: "长期有效", color: "success", daysLeft: null };
   }
@@ -71,6 +75,7 @@ export function useWorkspaceViewModel({
   selectedRopsKind,
   selectedPlatform,
   annualReviewFocus,
+  placeholderOnly = false,
   selectedCertificateIds,
   selectedRegulationIds,
   certificatePage,
@@ -144,8 +149,9 @@ export function useWorkspaceViewModel({
         selectedRopsKind,
       })
       && (!selectedPlatform || certificateHasPlatform(certificate.platform, selectedPlatform))
-      && (!annualReviewFocus || ["overdue", "due_soon", "missing_date"].includes(certificate.annualReviewStatus.kind));
-  }), [annualReviewFocus, certificateTypes, deferredSearchQuery, processedCertificates, selectedComponentDetail, selectedComponentType, selectedEmarkCategory, selectedPlatform, selectedRopsKind, selectedType]);
+      && (!annualReviewFocus || ["overdue", "due_soon", "missing_date"].includes(certificate.annualReviewStatus.kind))
+      && (!placeholderOnly || Boolean(certificate.is_placeholder));
+  }), [annualReviewFocus, certificateTypes, deferredSearchQuery, placeholderOnly, processedCertificates, selectedComponentDetail, selectedComponentType, selectedEmarkCategory, selectedPlatform, selectedRopsKind, selectedType]);
   const filteredRegulations = useMemo(() => regulations.filter((regulation) => {
     const matchesSearch = regulation.title.toLowerCase().includes(deferredSearchQuery.toLowerCase())
       || (regulation.description || "").toLowerCase().includes(deferredSearchQuery.toLowerCase());
@@ -232,6 +238,7 @@ export function useWorkspaceViewModel({
       expired: processedCertificates.filter((item) => item.statusInfo.status === "expired").length,
       expiring: processedCertificates.filter((item) => item.statusInfo.status === "expiring").length,
       active: processedCertificates.filter((item) => item.statusInfo.status === "active").length,
+      placeholderCount: processedCertificates.filter((item) => Boolean(item.is_placeholder)).length,
       regsCount: regulations.length,
       annualReviewAttention: processedCertificates.filter((item) => ["overdue", "due_soon", "missing_date"].includes(item.annualReviewStatus.kind)).length,
     },

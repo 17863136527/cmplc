@@ -38,6 +38,8 @@ type CertificatesViewProps = {
   selectedRopsKind: string;
   selectedPlatform: string;
   annualReviewFocus: boolean;
+  placeholderOnly?: boolean;
+  placeholderCount?: number;
   certificateTypes: CertificateType[];
   platforms: string[];
   isPackageExportMode: boolean;
@@ -59,6 +61,7 @@ type CertificatesViewProps = {
   onSelectedComponentDetailChange: (value: string) => void;
   onSelectedRopsKindChange: (value: string) => void;
   onSelectedPlatformChange: (value: string) => void;
+  onPlaceholderOnlyChange?: (value: boolean) => void;
   onClearFilters: () => void;
   onToggleVisibleCertificates: () => void;
   onExportSelectionPackage: () => void;
@@ -94,6 +97,8 @@ export function CertificatesView({
   selectedRopsKind,
   selectedPlatform,
   annualReviewFocus,
+  placeholderOnly = false,
+  placeholderCount = 0,
   certificateTypes,
   platforms,
   isPackageExportMode,
@@ -115,6 +120,7 @@ export function CertificatesView({
   onSelectedComponentDetailChange,
   onSelectedRopsKindChange,
   onSelectedPlatformChange,
+  onPlaceholderOnlyChange,
   onClearFilters,
   onToggleVisibleCertificates,
   onExportSelectionPackage,
@@ -150,7 +156,8 @@ export function CertificatesView({
       || selectedComponentDetail
       || selectedRopsKind
       || selectedPlatform
-      || annualReviewFocus,
+      || annualReviewFocus
+      || placeholderOnly,
   );
   const getEffectiveColumnWidth = (columnKey: string) =>
     Math.max(getColumnWidth("certificates", columnKey), columnMinimums[columnKey] ?? 0);
@@ -265,6 +272,18 @@ export function CertificatesView({
           ))}
         </select>
 
+        {onPlaceholderOnlyChange && (placeholderCount > 0 || placeholderOnly) && (
+          <button
+            type="button"
+            className={`placeholder-filter-pill ${placeholderOnly ? "is-active" : ""}`}
+            aria-pressed={placeholderOnly}
+            onClick={() => onPlaceholderOnlyChange(!placeholderOnly)}
+          >
+            <span>待补充</span>
+            <span className="placeholder-filter-count">{placeholderCount}</span>
+          </button>
+        )}
+
         {hasFilters && (
           <div className="filter-actions">
             <button className="btn btn-secondary" onClick={onClearFilters}>
@@ -360,7 +379,7 @@ export function CertificatesView({
                     onPointerUp={onCertPointerUp}
                     onPointerCancel={onCertPointerCancel}
                     onClick={(event) => onCertificateRowClick(event, certificate)}
-                    className={`draggable-row ${draggedCertIndex === index ? "dragging-item" : ""} ${dragOverCertIndex === index ? "drag-over-item" : ""}`}
+                    className={`draggable-row ${certificate.is_placeholder ? "is-placeholder-row" : ""} ${draggedCertIndex === index ? "dragging-item" : ""} ${dragOverCertIndex === index ? "drag-over-item" : ""}`}
                   >
                     <td className="col-nowrap"><span className="table-cell-text">{certificate.business_type || ""}</span></td>
                     {isPackageExportMode && (
@@ -407,15 +426,17 @@ export function CertificatesView({
                     <td className="col-nowrap">
                       <span className="status-badge info" title={certificate.type_name}>{certificate.type_name}</span>
                     </td>
-                    <td className="col-nowrap"><span className="table-cell-text" title={certificate.category}>{certificate.category}</span></td>
+                    <td className="col-nowrap"><span className="table-cell-text" title={certificate.category || "—"}>{certificate.category || "—"}</span></td>
                     <td className="col-nowrap" style={{ fontWeight: 600, color: "var(--text-secondary)" }}>
                       <span className="table-cell-text" title={certificate.platform || undefined}>
                         {certificate.platform || <span style={{ color: "var(--text-muted)", fontWeight: 400 }}>-</span>}
                       </span>
                     </td>
                     <td className="col-nowrap" style={{ fontFamily: "var(--font-mono)", fontSize: "13px" }}>
-                      <span className="table-cell-text" title={certificate.expiry_date || "长期有效"}>
-                        {certificate.expiry_date ? certificate.expiry_date : <span className="perpetual">长期有效</span>}
+                      <span className="table-cell-text" title={certificate.is_placeholder ? "待补充" : certificate.expiry_date || "长期有效"}>
+                        {certificate.is_placeholder
+                          ? <span className="placeholder-expiry-text">待补充</span>
+                          : certificate.expiry_date ? certificate.expiry_date : <span className="perpetual">长期有效</span>}
                       </span>
                     </td>
                     <td className="col-nowrap annual-review-cell">
@@ -447,7 +468,7 @@ export function CertificatesView({
                       <div className="table-actions" onClick={(event) => event.stopPropagation()}>
                         {canEdit && (
                           <>
-                            <button className="icon-btn" title="编辑证书" aria-label={`编辑证书 ${certificate.name}`} onClick={() => onEditCertificate(certificate)}>
+                            <button className="icon-btn" title={certificate.is_placeholder ? "补全占位证书" : "编辑证书"} aria-label={`${certificate.is_placeholder ? "补全占位证书" : "编辑证书"} ${certificate.name}`} onClick={() => onEditCertificate(certificate)}>
                               <Icons.Edit />
                             </button>
                             <button className="icon-btn icon-btn-danger" title="删除证书" aria-label={`删除证书 ${certificate.name}`} onClick={() => onDeleteCertificate(certificate.id)}>

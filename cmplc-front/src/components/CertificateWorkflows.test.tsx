@@ -14,6 +14,7 @@ import { ToastViewport } from "./ToastViewport";
 const certificateTypes: CertificateType[] = [
   { id: 1, name: "欧盟emark认证", kind: "emark", default_validity_months: null, reminder_days: 90, annual_review_enabled: false, annual_review_interval_months: 12, annual_review_reminder_days: 90 },
   { id: 2, name: "ROPS OECD认证", kind: "rops", default_validity_months: null, reminder_days: 90, annual_review_enabled: false, annual_review_interval_months: 12, annual_review_reminder_days: 90 },
+  { id: 3, name: "整机COC文件", kind: "coc", default_validity_months: null, reminder_days: 90, annual_review_enabled: false, annual_review_interval_months: 12, annual_review_reminder_days: 90 },
 ];
 
 beforeAll(() => {
@@ -31,7 +32,7 @@ function CertificateFormHarness({ initialForm }: { initialForm: CertificateFormS
       certificateTypes={certificateTypes}
       categories={["整车认证", "零部件认证"]}
       platforms={[]}
-      ropsKinds={["CODE 4(安全架)", "CODE 6(驾驶室)"]}
+      ropsKinds={["CODE 4", "CODE 6", "CODE 7"]}
       subordinateOptions={[]}
       wholeOptions={[]}
       pairableTireOptions={[]}
@@ -81,6 +82,22 @@ describe("certificate form workflows", () => {
 
     expect(screen.getByDisplayValue("落物保护结构(FOPS)")).toBeTruthy();
     expect(screen.queryByDisplayValue("-- 选择ROPS种类 --")).toBeNull();
+    expect(screen.getByLabelText("归属整机 / 整车证书搜索")).toBeTruthy();
+  });
+
+  it("replaces legacy subordinate picker with unified emark quick link section on emark whole certificates", () => {
+    render(
+      <CertificateFormHarness
+        initialForm={{
+          ...createCertificateForm(),
+          type_id: "1",
+          category: "整机证书",
+        }}
+      />,
+    );
+
+    expect(screen.getByLabelText("输入零部件证书编号")).toBeTruthy();
+    expect(screen.queryByLabelText("关联下属证书搜索")).toBeNull();
   });
 
   it("requires a ROPS kind and clears component-only values when the type changes", async () => {
@@ -100,8 +117,8 @@ describe("certificate form workflows", () => {
     const ropsKind = screen.getByDisplayValue("-- 选择ROPS种类 --") as HTMLSelectElement;
     expect(ropsKind.required).toBe(true);
     expect(screen.queryByDisplayValue("落物保护结构(FOPS)")).toBeNull();
-    await user.selectOptions(ropsKind, "CODE 4(安全架)");
-    expect(screen.getByDisplayValue("CODE 4(安全架)")).toBeTruthy();
+    await user.selectOptions(ropsKind, "CODE 4");
+    expect(screen.getByDisplayValue("CODE 4")).toBeTruthy();
   });
 
   it("switches from inherited annual review to fully custom rules", async () => {
@@ -170,5 +187,19 @@ describe("confirmation and error feedback", () => {
     expect(screen.getByRole("alert").textContent).toContain("数据已回滚");
     await user.click(screen.getByRole("button", { name: "关闭提示" }));
     expect(onDismiss).toHaveBeenCalledWith(7);
+  });
+
+  it("hides category field when selecting 整机COC文件 and restores it when switching back", async () => {
+    const user = userEvent.setup();
+    render(<CertificateFormHarness initialForm={{ ...createCertificateForm(), type_id: "1", category: "整机证书" }} />);
+
+    expect(screen.getByLabelText(/整理分类/)).toBeTruthy();
+    await user.selectOptions(screen.getByDisplayValue("欧盟emark认证"), "3");
+    expect(screen.queryByLabelText(/整理分类/)).toBeNull();
+    expect(screen.getByText(/关联下属证书/)).toBeTruthy();
+
+    await user.selectOptions(screen.getByDisplayValue("整机COC文件"), "2");
+    const restoredCategory = screen.getByLabelText(/整理分类/) as HTMLSelectElement;
+    expect(restoredCategory.value).toBe("整车认证");
   });
 });

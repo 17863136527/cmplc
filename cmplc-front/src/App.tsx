@@ -15,7 +15,6 @@ import { AppHeader, PageToolbar } from "./components/AppHeader";
 import { ToastViewport } from "./components/ToastViewport";
 import {
   CERTIFICATE_CATEGORIES,
-  PLATFORMS,
   REGULATION_CATEGORIES,
   ROPS_KIND_OPTIONS,
   type AppTab,
@@ -31,6 +30,7 @@ import { useRecordWorkflows } from "./hooks/useRecordWorkflows";
 import { useDataTransfers } from "./hooks/useDataTransfers";
 import { useActionFeedback } from "./hooks/useActionFeedback";
 import { useAnnualReviewWorkflows } from "./hooks/useAnnualReviewWorkflows";
+import { usePlatformManagement } from "./hooks/usePlatformManagement";
 import { DEFAULT_PAGE_SIZE } from "./utils/pagination";
 import "./App.css";
 
@@ -42,6 +42,7 @@ export default function App() {
     certificateTypes,
     eacCategoryTags,
     setEacCategoryTags,
+    platforms,
     certificateLinks,
     tirePairings,
     annualReviewRecords,
@@ -61,6 +62,7 @@ export default function App() {
   const [selectedRopsKind, setSelectedRopsKind] = useState("");
   const [selectedPlatform, setSelectedPlatform] = useState("");
   const [annualReviewFocus, setAnnualReviewFocus] = useState(false);
+  const [placeholderOnly, setPlaceholderOnly] = useState(false);
   const [selectedCertificateIds, setSelectedCertificateIds] = useState<number[]>([]);
   const [selectedRegulationIds, setSelectedRegulationIds] = useState<number[]>([]);
   const [isPackageExportMode, setIsPackageExportMode] = useState(false);
@@ -130,8 +132,17 @@ export default function App() {
 
   const categoriesList = CERTIFICATE_CATEGORIES;
   const regCategoriesList = REGULATION_CATEGORIES;
-  const platformsList = PLATFORMS;
+  const platformsList = platforms.map((item) => item.name);
   const ropsKindOptions = ROPS_KIND_OPTIONS;
+
+  const { handleAddPlatform, handleDeletePlatform } = usePlatformManagement({
+    selectedPlatform,
+    setSelectedPlatform,
+    fetchData: () => fetchData(true),
+    notify,
+    setConfirmDialog,
+    setConfirmBusy,
+  });
 
   const { themeMode, handleThemeChange } = useTheme();
 
@@ -194,6 +205,7 @@ export default function App() {
     selectedRopsKind,
     selectedPlatform,
     annualReviewFocus,
+    placeholderOnly,
     selectedCertificateIds,
     selectedRegulationIds,
     certificatePage,
@@ -276,6 +288,12 @@ export default function App() {
     setConfirmBusy,
   });
 
+  const resetCertificateFilters = () => {
+    setSearchQuery(""); setSelectedType(""); setSelectedEmarkCategory("");
+    setSelectedComponentType(""); setSelectedComponentDetail(""); setSelectedRopsKind("");
+    setSelectedPlatform(""); setAnnualReviewFocus(false); setPlaceholderOnly(false); setCertificatePage(1);
+  };
+
   const changeTab = (tab: AppTab) => {
     setActiveTab(tab);
     setSearchQuery("");
@@ -320,11 +338,8 @@ export default function App() {
               onShowCertificates={() => changeTab("certificates")}
               onOpenRegulation={setViewingReg}
               onOpenCertificate={setViewingCert}
-              onShowAnnualReviews={() => {
-                changeTab("certificates");
-                setAnnualReviewFocus(true);
-                setCertificatePage(1);
-              }}
+              onShowAnnualReviews={() => { resetCertificateFilters(); changeTab("certificates"); setAnnualReviewFocus(true); }}
+              onShowPlaceholders={() => { resetCertificateFilters(); changeTab("certificates"); setPlaceholderOnly(true); }}
             />
           )}
 
@@ -385,6 +400,8 @@ export default function App() {
               selectedRopsKind={selectedRopsKind}
               selectedPlatform={selectedPlatform}
               annualReviewFocus={annualReviewFocus}
+              placeholderOnly={placeholderOnly}
+              placeholderCount={stats.placeholderCount}
               certificateTypes={certificateTypes}
               platforms={platformsList}
               isPackageExportMode={isPackageExportMode}
@@ -423,17 +440,8 @@ export default function App() {
               onSelectedComponentDetailChange={(value) => { setSelectedComponentDetail(value); setCertificatePage(1); }}
               onSelectedRopsKindChange={(value) => { setSelectedRopsKind(value); setCertificatePage(1); }}
               onSelectedPlatformChange={(value) => { setSelectedPlatform(value); setCertificatePage(1); }}
-              onClearFilters={() => {
-                setSearchQuery("");
-                setSelectedType("");
-                setSelectedEmarkCategory("");
-                setSelectedComponentType("");
-                setSelectedComponentDetail("");
-                setSelectedRopsKind("");
-                setSelectedPlatform("");
-                setAnnualReviewFocus(false);
-                setCertificatePage(1);
-              }}
+              onPlaceholderOnlyChange={(value) => { setPlaceholderOnly(value); setCertificatePage(1); }}
+              onClearFilters={resetCertificateFilters}
               onToggleVisibleCertificates={toggleVisibleCertificates}
               onExportSelectionPackage={handleExportSelectionPackage}
               onClearPackageSelection={clearPackageSelection}
@@ -458,12 +466,15 @@ export default function App() {
           {activeTab === "settings" && (
             <SettingsView
               certificateTypes={certificateTypes}
+              platforms={platforms}
               numberConflicts={numberConflicts}
               themeMode={themeMode}
               onThemeChange={handleThemeChange}
               onNewType={openNewTypeModal}
               onEditType={handleEditType}
               onDeleteType={handleDeleteType}
+              onAddPlatform={handleAddPlatform}
+              onDeletePlatform={handleDeletePlatform}
               onImportPackage={handleImportPackage}
               onEditConflictCertificate={(id) => {
                 const certificate = certificates.find((item) => item.id === id);
@@ -488,6 +499,7 @@ export default function App() {
           ropsKinds={ropsKindOptions}
           subordinateOptions={subordinateCertificateOptions}
           wholeOptions={wholeCertificateOptions}
+          allCertificates={certificates}
           pairableTireOptions={pairableTireOptions}
           isDragging={isDraggingCert}
           onSubmit={handleSaveCertificate}

@@ -1,9 +1,11 @@
 import {
+  COC_CERTIFICATE_TYPE_NAME,
   EMARK_CERTIFICATE_TYPE_NAME,
   ROPS_OECD_CERTIFICATE_TYPE_NAME,
   EAC_CERTIFICATE_TYPE_NAME,
 } from "../constants";
 import type { Certificate, CertificateRole, CertificateType, TirePairing } from "../types";
+import { normalizeRopsKind, ROPS_COMPONENT_TYPE_NAME } from "../utils/rops";
 
 export const createTirePairingMap = (pairings: TirePairing[]) => {
   const pairedIds = new Map<number, number>();
@@ -35,11 +37,16 @@ export const isRopsCertificateType = (type?: CertificateType) =>
 export const isEacCertificateType = (type?: Pick<CertificateType, "kind" | "name">) =>
   Boolean(type) && (type!.kind === "eac" || (!type!.kind && type!.name === EAC_CERTIFICATE_TYPE_NAME));
 
+export const isCocCertificateType = (type?: Pick<CertificateType, "kind" | "name">) =>
+  Boolean(type) && (type!.kind === "coc" || (!type!.kind && type!.name === COC_CERTIFICATE_TYPE_NAME));
+
 export const isWholeCertificate = (
   certificate: { category: string; certificate_role?: CertificateRole | "" | null; type_kind?: string; type_name?: string },
   type?: Pick<CertificateType, "kind" | "name">,
 ) => {
-  const isEac = isEacCertificateType(type ?? { kind: certificate.type_kind || "", name: certificate.type_name || "" });
+  const resolvedType = type ?? { kind: certificate.type_kind || "", name: certificate.type_name || "" };
+  if (isCocCertificateType(resolvedType)) return true;
+  const isEac = isEacCertificateType(resolvedType);
   if (isEac && certificate.certificate_role) return certificate.certificate_role === "whole";
   return isWholeCertificateCategory(certificate.category);
 };
@@ -61,12 +68,18 @@ export const matchesCertificateTypeFilters = (
     if (filters.selectedEmarkCategory && certificate.category !== filters.selectedEmarkCategory) return false;
     if (filters.selectedEmarkCategory !== "零部件证书") return true;
     if (filters.selectedComponentType && certificate.component_type !== filters.selectedComponentType) return false;
-    if (filters.selectedComponentDetail && filters.selectedComponentType && certificate.component_detail !== filters.selectedComponentDetail) return false;
+    if (filters.selectedComponentDetail && filters.selectedComponentType) {
+      if (filters.selectedComponentType === ROPS_COMPONENT_TYPE_NAME) {
+        if (normalizeRopsKind(certificate.component_detail) !== normalizeRopsKind(filters.selectedComponentDetail)) return false;
+      } else if (certificate.component_detail !== filters.selectedComponentDetail) {
+        return false;
+      }
+    }
     return true;
   }
 
   if (isRopsCertificateType(selectedCertificateType)) {
-    return !filters.selectedRopsKind || certificate.rops_kind === filters.selectedRopsKind;
+    return !filters.selectedRopsKind || normalizeRopsKind(certificate.rops_kind) === normalizeRopsKind(filters.selectedRopsKind);
   }
 
   return true;

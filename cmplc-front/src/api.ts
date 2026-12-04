@@ -3,6 +3,7 @@ import type {
   Certificate,
   CertificateBundleExportReport,
   CertificateBundleExportMode,
+  CertificateLinksUpdateResult,
   CertificateNumberCheck,
   CertificateNumberConflictGroup,
   CertificateLink,
@@ -10,6 +11,8 @@ import type {
   ExportPackageReport,
   AnnualReviewRecord,
   ImportPackageReport,
+  PlaceholderComponentInput,
+  PlatformItem,
   Regulation,
   TirePairing,
 } from "./types";
@@ -122,6 +125,9 @@ function pickFile(accept: string) {
 
 export const api = {
   getEacCategoryTags: () => request<string[]>("/certificate-category-tags?kind=eac"),
+  getPlatforms: () => request<PlatformItem[]>("/platforms"),
+  addPlatform: (name: string) => request<PlatformItem>("/platforms", { method: "POST", body: JSON.stringify({ name }) }),
+  deletePlatform: (id: number) => request<void>(`/platforms/${id}`, { method: "DELETE" }),
   saveAttachment: async (recordKind: "certificate" | "regulation", recordId: number) => {
     const result = await download(`/attachments/record?kind=${recordKind}&record_id=${recordId}`);
     return result.filename;
@@ -168,8 +174,18 @@ export const api = {
   addCertificate: (c: Certificate) => request<number>("/certificates", { method: "POST", body: JSON.stringify(c) }),
   updateCertificate: (c: Certificate) => request<void>(`/certificates/${c.id}`, { method: "PUT", body: JSON.stringify(c) }),
   deleteCertificate: (id: number) => request<void>(`/certificates/${id}`, { method: "DELETE" }),
-  updateCertificateLinks: (wholeCertificateId: number, componentCertificateIds: number[]) =>
-    request<void>(`/certificates/${wholeCertificateId}/links`, { method: "PUT", body: JSON.stringify({ component_certificate_ids: componentCertificateIds }) }),
+  updateCertificateLinks: (
+    wholeCertificateId: number,
+    componentCertificateIds: number[],
+    placeholderComponents: PlaceholderComponentInput[] = [],
+  ) =>
+    request<CertificateLinksUpdateResult | void>(`/certificates/${wholeCertificateId}/links`, {
+      method: "PUT",
+      body: JSON.stringify({
+        component_certificate_ids: componentCertificateIds,
+        placeholder_components: placeholderComponents,
+      }),
+    }),
   updateCertificateParentLinks: (componentCertificateId: number, wholeCertificateIds: number[]) =>
     request<void>(`/certificates/${componentCertificateId}/parent-links`, { method: "PUT", body: JSON.stringify({ whole_certificate_ids: wholeCertificateIds }) }),
   updateTirePairing: (tireCertificateId: number, pairedTireCertificateId: number | null) =>
