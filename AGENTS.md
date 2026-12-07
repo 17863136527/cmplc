@@ -21,6 +21,10 @@
 - 公司子系统强制清单（详见 company.md）：①nginx/api 固定 IP(高位) ②hiwork 消息 ③门户统一认证 ④PBC 消息 ⑤自动定时备份 ⑥alembic 迁移 ⑦token 自动刷新 ⑧IP 白名单联动（先调用户服务用户信息接口成功才返回数据；nginx/api 出口 IP 入白名单；对外访问经自己 nginx 转发） ⑨退出须调退出接口。改任何子系统时对照清单，缺项经 outbox 上报。
 - 前端基线（原件 refs/dev-spec-init-prompt.md，与项目决策冲突以项目为准）：Vue3+TS+EP，script setup 组合式、强类型、组件拆分、mock 独立 data 文件；左侧两级菜单白底扁平无圆角；primary #244dbe；Tailwind/axios/pinia/router 按项目实际需要。
 - 前端细节：回车触发查询且查询/重置成对；编号/状态/操作等列居中；表头与分页固定、表格不超屏；EP 默认样式+中文；用户字段列表 name、详情 name<username>（尖括号）；同区按钮左对齐蓝→浅蓝→白、右对齐相反；tooltip 用 light。
+- 弹出框按内容量选型：字段少的小表单用普通模态框（el-dialog），内容多（完整表单/多区块/时间线）才用抽屉（el-drawer）。
+- 多选下拉一律不折叠选项（不用 collapse-tags），选中项全部展示，除非用户主动要求折叠。
+- UI 尺寸默认正常大小：表格、表单（含 el-descriptions）、按钮不额外要求时不用 size="small"。
+- 状态类字段在表格和表单中一律用 tag（size="small" + effect="light"，type 按语义映射）；未分配类状态统一灰 tag（info）展示"待分配"。
 - 字典引用按字典 code+项 code 绑定查询，不用 id。
 - 文档生成规范：使用说明/接入文档只写本服务特异性信息（地址/接口/参数/前置条件），不罗列通用知识、实现细节、代码示例、curl 用法。
 - 后端基线：FastAPI+MySQL+Redis+nginx，docker 部署、前端挂 nginx，Alembic 迁移；MinIO 可选（项目另有决策从其决策）；结构与接口设计考虑数据量增长；轻量可快速上线、不过度扩展。
