@@ -184,3 +184,20 @@ def test_sqlite_import_normalizes_legacy_m6000_platform(tmp_path):
         assert "M6000及以上" not in names
     engine.dispose()
 
+
+def test_platform_type_creation_and_validation(client):
+    added = client.post("/api/platforms", json={"name": "T-Track", "platform_type": "收获机"})
+    assert added.status_code == 200
+    assert added.json()["platform_type"] == "收获机"
+
+    default = client.post("/api/platforms", json={"name": "T-Default"})
+    assert default.status_code == 200
+    assert default.json()["platform_type"] == "拖拉机"
+
+    bad = client.post("/api/platforms", json={"name": "T-Bad", "platform_type": "挖掘机"})
+    assert bad.status_code == 400
+    assert "平台类型" in bad.json()["detail"]
+
+    listed = {item["name"]: item for item in client.get("/api/platforms").json()}
+    assert listed["T-Track"]["platform_type"] == "收获机"
+    assert listed["T-Default"]["platform_type"] == "拖拉机"

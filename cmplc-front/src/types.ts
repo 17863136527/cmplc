@@ -10,10 +10,13 @@ export interface CertificateType {
   annual_review_reminder_days: number;
 }
 
+export type PlatformType = "拖拉机" | "收获机" | "零部件";
+
 export interface PlatformItem {
   id: number;
   name: string;
   sort_order: number;
+  platform_type: PlatformType;
   certificate_count: number;
 }
 

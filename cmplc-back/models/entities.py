@@ -150,6 +150,7 @@ class Platform(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     name: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
     sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    platform_type: Mapped[str] = mapped_column(String(16), nullable=False, default="拖拉机", server_default="拖拉机")
 
 
 class TirePairingLock(Base):

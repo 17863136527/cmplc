@@ -1,12 +1,18 @@
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 import { Icons } from "../icons";
-import type { PlatformItem } from "../types";
-import { getPlatformAliasTarget, PLATFORM_SEPARATOR_RE } from "../utils/platforms";
+import type { PlatformItem, PlatformType } from "../types";
+import { PlatformFormModal } from "./PlatformFormModal";
+
+const PLATFORM_TYPE_TAG_CLASS: Record<PlatformType, string> = {
+  拖拉机: "platform-type-tag--tractor",
+  收获机: "platform-type-tag--harvester",
+  零部件: "platform-type-tag--component",
+};
 
 type PlatformSettingsSectionProps = {
   platforms: PlatformItem[];
   canEdit: boolean;
-  onAddPlatform: (name: string) => Promise<boolean>;
+  onAddPlatform: (name: string, platformType: PlatformType) => Promise<boolean>;
   onDeletePlatform: (platform: PlatformItem) => void;
 };
 
@@ -16,42 +22,7 @@ export function PlatformSettingsSection({
   onAddPlatform,
   onDeletePlatform,
 }: PlatformSettingsSectionProps) {
-  const [draftName, setDraftName] = useState("");
-  const [submitting, setSubmitting] = useState(false);
-  const [validationError, setValidationError] = useState<string | null>(null);
-
-  const validateDraft = (raw: string): string | null => {
-    const trimmed = raw.trim();
-    if (!trimmed) return "请输入平台名称。";
-    if (trimmed.length > 64) return "平台名称不能超过 64 个字符。";
-    if (PLATFORM_SEPARATOR_RE.test(trimmed)) return "平台名称不能包含顿号或逗号。";
-    const aliasTarget = getPlatformAliasTarget(trimmed);
-    if (aliasTarget) {
-      return `“${trimmed}”已更名为“${aliasTarget}”，请直接使用“${aliasTarget}”。`;
-    }
-    if (platforms.some((item) => item.name.toLowerCase() === trimmed.toLowerCase())) {
-      return `平台“${trimmed}”已存在。`;
-    }
-    return null;
-  };
-
-  const handleSubmit = async (event: FormEvent) => {
-    event.preventDefault();
-    if (submitting) return;
-    const error = validateDraft(draftName);
-    if (error) {
-      setValidationError(error);
-      return;
-    }
-    setValidationError(null);
-    setSubmitting(true);
-    try {
-      const ok = await onAddPlatform(draftName.trim());
-      if (ok) setDraftName("");
-    } finally {
-      setSubmitting(false);
-    }
-  };
+  const [modalOpen, setModalOpen] = useState(false);
 
   const protectedCount = platforms.filter((item) => item.certificate_count > 0).length;
 
@@ -66,46 +37,23 @@ export function PlatformSettingsSection({
               {protectedCount} 个已关联证书
             </span>
           )}
+          {canEdit && (
+            <button
+              type="button"
+              className="btn btn-primary btn-sm platform-add-btn"
+              onClick={() => setModalOpen(true)}
+            >
+              <Icons.Plus /> 添加平台
+            </button>
+          )}
         </div>
       </div>
       <p className="settings-description">
         维护证书录入与筛选时的可选产品平台。若平台下存在已关联证书，将自动锁定保护，禁止删除。
       </p>
 
-      {canEdit && (
-        <form className="platform-add-bar" onSubmit={handleSubmit} noValidate>
-          <div className="platform-add-input-wrap">
-            <input
-              type="text"
-              className={`form-control platform-add-input ${validationError ? "is-invalid" : ""}`}
-              value={draftName}
-              maxLength={64}
-              placeholder="输入新平台名称，例如 M9000、E9000..."
-              aria-label="新增平台名称"
-              disabled={submitting}
-              onChange={(event) => {
-                setDraftName(event.target.value);
-                if (validationError) setValidationError(null);
-              }}
-            />
-            <button
-              type="submit"
-              className="btn btn-primary btn-sm platform-add-submit"
-              disabled={submitting || !draftName.trim()}
-            >
-              <Icons.Plus /> {submitting ? "添加中..." : "添加平台"}
-            </button>
-          </div>
-          {validationError && (
-            <div className="platform-add-error" role="alert">
-              {validationError}
-            </div>
-          )}
-        </form>
-      )}
-
       {platforms.length === 0 ? (
-        <div className="platform-empty-state">暂无可选平台，请先在上方添加产品平台。</div>
+        <div className="platform-empty-state">暂无可选平台，请先在右上角添加产品平台。</div>
       ) : (
         <div className="platform-manage-grid" role="list" aria-label="产品平台列表">
           {platforms.map((platform) => {
@@ -120,9 +68,14 @@ export function PlatformSettingsSection({
                   <span className="platform-manage-name" title={platform.name}>
                     {platform.name}
                   </span>
-                  <span className={`platform-usage-badge ${isUsed ? "is-used" : "is-idle"}`}>
-                    {isUsed ? `${platform.certificate_count} 张证书` : "未使用"}
-                  </span>
+                  <div className="platform-meta-tags">
+                    <span className={`platform-type-tag ${PLATFORM_TYPE_TAG_CLASS[platform.platform_type] || ""}`}>
+                      {platform.platform_type}
+                    </span>
+                    <span className={`platform-usage-badge ${isUsed ? "is-used" : "is-idle"}`}>
+                      {isUsed ? `${platform.certificate_count} 张证书` : "未使用"}
+                    </span>
+                  </div>
                 </div>
                 {canEdit && (
                   <button
@@ -140,6 +93,14 @@ export function PlatformSettingsSection({
             );
           })}
         </div>
+      )}
+
+      {modalOpen && (
+        <PlatformFormModal
+          platforms={platforms}
+          onAddPlatform={onAddPlatform}
+          onClose={() => setModalOpen(false)}
+        />
       )}
     </div>
   );

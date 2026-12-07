@@ -2,7 +2,7 @@ import type { Dispatch, SetStateAction } from "react";
 import { api } from "../api";
 import type { ConfirmDialogState } from "../components/ConfirmDialog";
 import type { ToastKind } from "../components/ToastViewport";
-import type { PlatformItem } from "../types";
+import type { PlatformItem, PlatformType } from "../types";
 
 type Notify = (kind: ToastKind, title: string, detail?: string, duration?: number) => void;
 
@@ -23,10 +23,10 @@ export function usePlatformManagement({
   setConfirmDialog,
   setConfirmBusy,
 }: PlatformManagementOptions) {
-  const handleAddPlatform = async (name: string): Promise<boolean> => {
+  const handleAddPlatform = async (name: string, platformType: PlatformType): Promise<boolean> => {
     let created: PlatformItem;
     try {
-      created = await api.addPlatform(name);
+      created = await api.addPlatform(name, platformType);
     } catch (error) {
       notify("error", "添加平台失败", error instanceof Error ? error.message : String(error));
       return false;

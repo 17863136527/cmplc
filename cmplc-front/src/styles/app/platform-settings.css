@@ -167,3 +167,47 @@
     grid-template-columns: 1fr;
   }
 }
+
+.platform-add-btn {
+  margin-left: auto;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.platform-type-tag {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.platform-type-tag--tractor {
+  background: #e6f4ea;
+  color: #1e7e34;
+}
+
+.platform-type-tag--harvester {
+  background: #fff4e5;
+  color: #b26a00;
+}
+
+.platform-type-tag--component {
+  background: #e8f1fb;
+  color: #1565c0;
+}
+
+.platform-section-heading {
+  width: 100%;
+}
+
+.platform-meta-tags {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}

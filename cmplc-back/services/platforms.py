@@ -34,6 +34,17 @@ PLATFORM_ALIASES_LOWER: dict[str, str] = {k.lower(): v for k, v in PLATFORM_ALIA
 
 PLATFORM_SPLIT_RE = re.compile(r"[、,，]")
 
+# 平台类型（固定三类，历史数据统一为「拖拉机」）
+PLATFORM_TYPES: tuple[str, ...] = ("拖拉机", "收获机", "零部件")
+DEFAULT_PLATFORM_TYPE = "拖拉机"
+
+
+def validate_platform_type(raw_type: str | None) -> str:
+    cleaned = (raw_type or "").strip() or DEFAULT_PLATFORM_TYPE
+    if cleaned not in PLATFORM_TYPES:
+        raise ValueError(f"平台类型“{cleaned}”不在可选范围内。")
+    return cleaned
+
 
 def canonical_platform_name(name: str | None) -> str:
     cleaned = (name or "").strip()
@@ -87,6 +98,7 @@ def platform_dict(item: Platform, certificate_count: int = 0) -> dict:
         "id": item.id,
         "name": item.name,
         "sort_order": item.sort_order,
+        "platform_type": item.platform_type,
         "certificate_count": certificate_count,
     }
 
@@ -186,14 +198,15 @@ def ensure_platforms_exist_sync(session: Session, names: Iterable[str]) -> list[
     return created
 
 
-async def create_platform(session: AsyncSession, raw_name: str | None) -> dict:
+async def create_platform(session: AsyncSession, raw_name: str | None, raw_type: str | None = None) -> dict:
     name = validate_new_platform_name(raw_name)
+    platform_type = validate_platform_type(raw_type)
     existing = await session.scalar(select(Platform).where(func.lower(Platform.name) == name.lower()))
     if existing is not None:
         raise ValueError(f"平台“{existing.name}”已存在。")
     max_order = await session.scalar(select(func.max(Platform.sort_order)))
     next_order = (max_order + 1) if max_order is not None else 0
-    item = Platform(name=name, sort_order=next_order)
+    item = Platform(name=name, sort_order=next_order, platform_type=platform_type)
     session.add(item)
     await session.flush()
     counts = await platform_usage_counts(session)

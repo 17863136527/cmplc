@@ -14,6 +14,7 @@ import type {
   OperationLog,
   PlaceholderComponentInput,
   PlatformItem,
+  PlatformType,
   Regulation,
   TirePairing,
 } from "./types";
@@ -127,7 +128,8 @@ function pickFile(accept: string) {
 export const api = {
   getEacCategoryTags: () => request<string[]>("/certificate-category-tags?kind=eac"),
   getPlatforms: () => request<PlatformItem[]>("/platforms"),
-  addPlatform: (name: string) => request<PlatformItem>("/platforms", { method: "POST", body: JSON.stringify({ name }) }),
+  addPlatform: (name: string, platformType: PlatformType) =>
+    request<PlatformItem>("/platforms", { method: "POST", body: JSON.stringify({ name, platform_type: platformType }) }),
   deletePlatform: (id: number) => request<void>(`/platforms/${id}`, { method: "DELETE" }),
   saveAttachment: async (recordKind: "certificate" | "regulation", recordId: number) => {
     const result = await download(`/attachments/record?kind=${recordKind}&record_id=${recordId}`);

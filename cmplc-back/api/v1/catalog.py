@@ -112,6 +112,7 @@ class SelectionBody(BaseModel):
 
 class PlatformBody(BaseModel):
     name: str
+    platform_type: str = "拖拉机"
 
 
 @router.get("/me")
@@ -164,7 +165,7 @@ async def add_platform(
     _: dict = Depends(require_editor),
 ):
     try:
-        return await create_platform(session, body.name)
+        return await create_platform(session, body.name, body.platform_type)
     except (RecordError, ValueError, IntegrityError, DataError) as error:
         _fail(error)
 

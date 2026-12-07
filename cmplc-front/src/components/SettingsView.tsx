@@ -1,6 +1,6 @@
 import { useAuth } from "../auth";
 import { Icons } from "../icons";
-import type { CertificateNumberConflictGroup, CertificateType, PlatformItem } from "../types";
+import type { CertificateNumberConflictGroup, CertificateType, PlatformItem, PlatformType } from "../types";
 import type { ThemeMode } from "../hooks/useTheme";
 import { PlatformSettingsSection } from "./PlatformSettingsSection";
 
@@ -13,7 +13,7 @@ type SettingsViewProps = {
   onNewType: () => void;
   onEditType: (type: CertificateType) => void;
   onDeleteType: (id?: number) => void;
-  onAddPlatform: (name: string) => Promise<boolean>;
+  onAddPlatform: (name: string, platformType: PlatformType) => Promise<boolean>;
   onDeletePlatform: (platform: PlatformItem) => void;
   onImportPackage: () => void;
   onEditConflictCertificate: (id: number) => void;
