@@ -19,6 +19,7 @@
 - docker-compose 固定 IP 一律用高位（如 172.22.0.50 起）；低位易与残留端点/既有分配撞 address in use（rdp 20261127 实测）。
 - 谈话中出现值得沉淀的稳定事实或偏好时，主动按作用域记录并回读，不等用户说"记一下"。
 - 公司子系统强制清单（详见 company.md）：①nginx/api 固定 IP(高位) ②hiwork 消息 ③门户统一认证 ④PBC 消息 ⑤自动定时备份 ⑥alembic 迁移 ⑦token 自动刷新 ⑧IP 白名单联动（先调用户服务用户信息接口成功才返回数据；nginx/api 出口 IP 入白名单；对外访问经自己 nginx 转发） ⑨退出须调退出接口。改任何子系统时对照清单，缺项经 outbox 上报。
+- 子系统左上角 logo 点击跳转门户 https://rdp.lovol.com/portal/ ：存量系统不特意改，改到哪个系统顺手带；新建子系统直接按此实现。
 - 前端基线（原件 refs/dev-spec-init-prompt.md，与项目决策冲突以项目为准）：Vue3+TS+EP，script setup 组合式、强类型、组件拆分、mock 独立 data 文件；左侧两级菜单白底扁平无圆角；primary #244dbe；Tailwind/axios/pinia/router 按项目实际需要。
 - 前端细节：回车触发查询且查询/重置成对；编号/状态/操作等列居中；表头与分页固定、表格不超屏；EP 默认样式+中文；用户字段列表 name、详情 name<username>（尖括号）；同区按钮左对齐蓝→浅蓝→白、右对齐相反；tooltip 用 light。
 - 弹出框按内容量选型：字段少的小表单用普通模态框（el-dialog），内容多（完整表单/多区块/时间线）才用抽屉（el-drawer）。

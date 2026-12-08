@@ -8,3 +8,11 @@
 - 预览端点 /attachments/preview 仅允许 application/pdf 与 image/*，其余 415；inline + filename* UTF-8。安全边界：不得放开任意 MIME（防 blob HTML XSS）。
 - 操作日志 action=upload/delete/download/preview；created_by_name/username 仅新建时记录，历史数据为 null（前端显示 -）。
 - 生产 MySQL、本地 sqlite；迁移随 api 启动自动执行（core/migrations.run_migrations），升级前必须 mysqldump 备份（0006~0010 含不可逆数据改写）。
+
+## 平台类型设计决策（2026-12-07，0f08b90）
+
+- platform_type 固定三值「拖拉机/收获机/零部件」**中文直存**（与前端 BusinessType 中文值惯例一致，不引入 code 字典）。
+- 名称唯一性维持**全局唯一**（曾评估跨类型重名，用户确认无此场景，未做）。
+- 证书使用计数/删除保护仍按 name 统计，与类型无关。
+- POST /platforms 不传 platform_type 时默认「拖拉机」——兼容旧备份包恢复链路（ensure_platforms_exist/seed/旧 .tcbackup 均无类型列）。
+- 迁移 c1mplc0011：加列 server_default='拖拉机' + 显式 UPDATE 历史行；生产随 api 启动自动执行。
