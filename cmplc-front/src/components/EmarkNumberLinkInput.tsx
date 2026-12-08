@@ -10,12 +10,14 @@ import {
 import { resolveComponentNumberBatch, type NumberBatchResolution, type PendingPlaceholderItem } from "../domain/placeholderLinks";
 import { Icons } from "../icons";
 import type { Certificate } from "../types";
+import { certificateHasPlatform } from "../utils/platforms";
 
 type EmarkNumberLinkInputProps = {
   allCertificates: Certificate[];
   editingCertificateId?: number | null;
   selectedIds: number[];
   pendingPlaceholders: PendingPlaceholderItem[];
+  componentPlatforms?: readonly string[];
   onApplyBatch: (nextSelectedIds: number[], nextPending: PendingPlaceholderItem[]) => void;
   onUnlinkSelected: (certificateId: number) => void;
   onClearSelected?: () => void;
@@ -30,6 +32,7 @@ export function EmarkNumberLinkInput({
   editingCertificateId,
   selectedIds,
   pendingPlaceholders,
+  componentPlatforms = [],
   onApplyBatch,
   onUnlinkSelected,
   onClearSelected,
@@ -39,6 +42,7 @@ export function EmarkNumberLinkInput({
   onClearPlaceholders,
 }: EmarkNumberLinkInputProps) {
   const [draftNumbers, setDraftNumbers] = useState("");
+  const [matchPlatform, setMatchPlatform] = useState("");
   const [lastResult, setLastResult] = useState<NumberBatchResolution | null>(null);
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
@@ -49,6 +53,12 @@ export function EmarkNumberLinkInput({
   const trimmedDraft = draftNumbers.trim();
   const isBatchMode = useMemo(() => isMultiEntryOrTableInput(draftNumbers), [draftNumbers]);
 
+  // 选中零部件平台后，实时候选与批量识别仅在该平台下的证书中匹配
+  const matchingPool = useMemo(
+    () => (matchPlatform ? allCertificates.filter((cert) => certificateHasPlatform(cert.platform, matchPlatform)) : allCertificates),
+    [allCertificates, matchPlatform],
+  );
+
   const extractedPreview = useMemo(
     () => (isBatchMode ? extractCertificateEntriesFromText(draftNumbers) : []),
     [draftNumbers, isBatchMode],
@@ -56,20 +66,20 @@ export function EmarkNumberLinkInput({
 
   const suggestions = useMemo(
     () => (trimmedDraft && !isBatchMode
-      ? matchSubordinateCertificates(trimmedDraft, allCertificates, editingCertificateId, 8)
+      ? matchSubordinateCertificates(trimmedDraft, matchingPool, editingCertificateId, 8)
       : []),
-    [allCertificates, editingCertificateId, isBatchMode, trimmedDraft],
+    [matchingPool, editingCertificateId, isBatchMode, trimmedDraft],
   );
 
   const matchedWholeSingle = useMemo(() => {
     if (!trimmedDraft || isBatchMode) return null;
     const normalized = normalizeCertificateNumber(trimmedDraft);
     if (!normalized) return null;
-    return allCertificates.find(
+    return matchingPool.find(
       (cert) => normalizeCertificateNumber(cert.number) === normalized
         && (cert.id === editingCertificateId || isWholeCertificate(cert)),
     ) ?? null;
-  }, [allCertificates, editingCertificateId, isBatchMode, trimmedDraft]);
+  }, [matchingPool, editingCertificateId, isBatchMode, trimmedDraft]);
 
   const hasExactSubordinateMatch = useMemo(
     () => suggestions.some((item) => item.matchKind === "exact"),
@@ -107,7 +117,7 @@ export function EmarkNumberLinkInput({
     if (!trimmedDraft) return;
     const result = resolveComponentNumberBatch({
       rawInput: draftNumbers,
-      allCertificates,
+      allCertificates: matchingPool,
       editingCertificateId,
       selectedIds,
       pendingPlaceholders,
@@ -226,17 +236,31 @@ export function EmarkNumberLinkInput({
             }}
             onKeyDown={handleKeyDown}
           />
-          <div className="emark-quick-input-actions">
-            <button
-              type="button"
-              className="btn btn-primary btn-sm"
-              onClick={handleRecognize}
-              disabled={!trimmedDraft}
+        </div>
+        <div className="emark-quick-input-actions">
+          <span className="emark-quick-shortcut">回车确认 · ↑↓选候选</span>
+          {componentPlatforms.length > 0 && (
+            <select
+              className="form-control select-control emark-platform-filter"
+              aria-label="限定识别平台"
+              title="限定识别匹配范围：只匹配所选零部件平台下的证书"
+              value={matchPlatform}
+              onChange={(event) => setMatchPlatform(event.target.value)}
             >
-              识别并加入
-            </button>
-            <span className="emark-quick-shortcut">回车确认 · ↑↓选候选</span>
-          </div>
+              <option value="">全部零部件平台</option>
+              {componentPlatforms.map((name) => (
+                <option key={name} value={name}>{name}</option>
+              ))}
+            </select>
+          )}
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            onClick={handleRecognize}
+            disabled={!trimmedDraft}
+          >
+            识别并加入
+          </button>
         </div>
 
         {showDropdown && (

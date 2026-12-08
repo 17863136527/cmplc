@@ -3,7 +3,6 @@ import type { AnnualReviewRecord, Certificate, CertificateLink, CertificateType,
 import type { TableKey } from "../constants";
 import { createTirePairingMap, isEmarkTireCertificateRecord, isWholeCertificate, matchesCertificateTypeFilters } from "../domain/certificates";
 import { calculateColumnMinimum, createCanvasTextMeasurer } from "../utils/columnWidths";
-import { certificateHasPlatform } from "../utils/platforms";
 import { searchTextMatches } from "../utils/search";
 import { clampPage, DEFAULT_PAGE_SIZE, getPageCount, paginateItems } from "../utils/pagination";
 import { getAnnualReviewStatus as calculateAnnualReviewStatus } from "../domain/annualReview";
@@ -26,6 +25,9 @@ type WorkspaceViewModelOptions = {
   selectedComponentDetail: string;
   selectedRopsKind: string;
   selectedPlatform: string;
+  selectedBusinessType?: string;
+  selectedCertCategory?: string;
+  selectedCreatedBy?: string;
   annualReviewFocus: boolean;
   placeholderOnly?: boolean;
   selectedCertificateIds: number[];
@@ -74,6 +76,9 @@ export function useWorkspaceViewModel({
   selectedComponentDetail,
   selectedRopsKind,
   selectedPlatform,
+  selectedBusinessType = "",
+  selectedCertCategory = "",
+  selectedCreatedBy = "",
   annualReviewFocus,
   placeholderOnly = false,
   selectedCertificateIds,
@@ -148,10 +153,13 @@ export function useWorkspaceViewModel({
         selectedComponentDetail,
         selectedRopsKind,
       })
-      && (!selectedPlatform || certificateHasPlatform(certificate.platform, selectedPlatform))
+      && (!selectedPlatform || searchTextMatches(certificate.platform, selectedPlatform))
+      && (!selectedBusinessType || certificate.business_type === selectedBusinessType)
+      && (!selectedCertCategory || certificate.category === selectedCertCategory)
+      && (!selectedCreatedBy || searchTextMatches(certificate.created_by_name, selectedCreatedBy) || searchTextMatches(certificate.created_by_username, selectedCreatedBy))
       && (!annualReviewFocus || ["overdue", "due_soon", "missing_date"].includes(certificate.annualReviewStatus.kind))
       && (!placeholderOnly || Boolean(certificate.is_placeholder));
-  }), [annualReviewFocus, certificateTypes, deferredSearchQuery, placeholderOnly, processedCertificates, selectedComponentDetail, selectedComponentType, selectedEmarkCategory, selectedPlatform, selectedRopsKind, selectedType]);
+  }), [annualReviewFocus, certificateTypes, deferredSearchQuery, placeholderOnly, processedCertificates, selectedBusinessType, selectedCertCategory, selectedComponentDetail, selectedComponentType, selectedCreatedBy, selectedEmarkCategory, selectedPlatform, selectedRopsKind, selectedType]);
   const filteredRegulations = useMemo(() => regulations.filter((regulation) => {
     const matchesSearch = regulation.title.toLowerCase().includes(deferredSearchQuery.toLowerCase())
       || (regulation.description || "").toLowerCase().includes(deferredSearchQuery.toLowerCase());

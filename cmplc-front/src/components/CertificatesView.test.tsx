@@ -145,7 +145,7 @@ describe("CertificatesView certificate filters", () => {
   it("shows only certificate type and platform when no type is selected", () => {
     render(<CertificateFilterHarness />);
 
-    expect(screen.getAllByRole("combobox")).toHaveLength(2);
+    expect(screen.getAllByRole("combobox")).toHaveLength(3);
     expect(screen.getByLabelText("证书类型筛选")).toBeTruthy();
     expect(screen.getByLabelText("平台分类筛选")).toBeTruthy();
     expect(screen.queryByLabelText("证书分类筛选")).toBeNull();
@@ -162,7 +162,7 @@ describe("CertificatesView certificate filters", () => {
     expect(screen.getByLabelText("零部件细分筛选")).toBeTruthy();
     expect(screen.getByRole("option", { name: "前照灯" })).toBeTruthy();
     const comboboxes = screen.getAllByRole("combobox");
-    expect(comboboxes[comboboxes.length - 1]?.getAttribute("aria-label")).toBe("平台分类筛选");
+    expect(comboboxes[comboboxes.length - 1]?.getAttribute("aria-label")).toBe("整理分类筛选");
 
     await user.selectOptions(screen.getByLabelText("零部件类型筛选"), "机械联结装置");
     expect(screen.getByRole("option", { name: "牵引" })).toBeTruthy();
@@ -177,13 +177,13 @@ describe("CertificatesView certificate filters", () => {
     for (const option of ROPS_KIND_OPTIONS) expect(screen.getByRole("option", { name: option })).toBeTruthy();
     expect(ropsSelect).toBe(screen.getAllByRole("combobox")[1]);
     const comboboxes = screen.getAllByRole("combobox");
-    expect(comboboxes[comboboxes.length - 1]?.getAttribute("aria-label")).toBe("平台分类筛选");
+    expect(comboboxes[comboboxes.length - 1]?.getAttribute("aria-label")).toBe("整理分类筛选");
   });
 
   it("does not reveal branch filters for other certificate types", () => {
     render(<CertificateFilterHarness initialState={{ ...initialFilterState, selectedType: "3" }} />);
 
-    expect(screen.getAllByRole("combobox")).toHaveLength(2);
+    expect(screen.getAllByRole("combobox")).toHaveLength(3);
     expect(screen.queryByLabelText("证书分类筛选")).toBeNull();
     expect(screen.queryByLabelText("ROPS种类筛选")).toBeNull();
   });
@@ -206,12 +206,12 @@ describe("CertificatesView certificate filters", () => {
     );
 
     await user.selectOptions(screen.getByLabelText("证书类型筛选"), "3");
-    expect((screen.getByLabelText("平台分类筛选") as HTMLSelectElement).value).toBe("P1000");
+    expect((screen.getByLabelText("平台分类筛选") as HTMLInputElement).value).toBe("P1000");
     expect(screen.queryByLabelText("证书分类筛选")).toBeNull();
 
     await user.click(screen.getByRole("button", { name: "清除过滤" }));
     expect((screen.getByLabelText("搜索证书") as HTMLInputElement).value).toBe("");
-    expect((screen.getByLabelText("平台分类筛选") as HTMLSelectElement).value).toBe("");
-    expect(screen.getAllByRole("combobox")).toHaveLength(2);
+    expect((screen.getByLabelText("平台分类筛选") as HTMLInputElement).value).toBe("");
+    expect(screen.getAllByRole("combobox")).toHaveLength(3);
   });
 });

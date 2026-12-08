@@ -1,5 +1,6 @@
 import type React from "react";
 import {
+  BUSINESS_TYPES,
   EMARK_CERTIFICATE_CATEGORIES,
   EMARK_COMPONENT_DETAIL_OPTIONS,
   EMARK_COMPONENT_TYPES,
@@ -37,11 +38,15 @@ type CertificatesViewProps = {
   selectedComponentDetail: string;
   selectedRopsKind: string;
   selectedPlatform: string;
+  selectedBusinessType?: string;
+  selectedCertCategory?: string;
+  selectedCreatedBy?: string;
   annualReviewFocus: boolean;
   placeholderOnly?: boolean;
   placeholderCount?: number;
   certificateTypes: CertificateType[];
   platforms: string[];
+  categoryOptions?: string[];
   isPackageExportMode: boolean;
   selectedTotal: number;
   selectedCertificateIds: number[];
@@ -61,6 +66,9 @@ type CertificatesViewProps = {
   onSelectedComponentDetailChange: (value: string) => void;
   onSelectedRopsKindChange: (value: string) => void;
   onSelectedPlatformChange: (value: string) => void;
+  onSelectedBusinessTypeChange?: (value: string) => void;
+  onSelectedCertCategoryChange?: (value: string) => void;
+  onSelectedCreatedByChange?: (value: string) => void;
   onPlaceholderOnlyChange?: (value: boolean) => void;
   onClearFilters: () => void;
   onToggleVisibleCertificates: () => void;
@@ -96,11 +104,14 @@ export function CertificatesView({
   selectedComponentDetail,
   selectedRopsKind,
   selectedPlatform,
+  selectedBusinessType = "",
+  selectedCertCategory = "",
+  selectedCreatedBy = "",
   annualReviewFocus,
   placeholderOnly = false,
   placeholderCount = 0,
   certificateTypes,
-  platforms,
+  categoryOptions = [],
   isPackageExportMode,
   selectedTotal,
   selectedCertificateIds,
@@ -120,6 +131,9 @@ export function CertificatesView({
   onSelectedComponentDetailChange,
   onSelectedRopsKindChange,
   onSelectedPlatformChange,
+  onSelectedBusinessTypeChange,
+  onSelectedCertCategoryChange,
+  onSelectedCreatedByChange,
   onPlaceholderOnlyChange,
   onClearFilters,
   onToggleVisibleCertificates,
@@ -156,6 +170,9 @@ export function CertificatesView({
       || selectedComponentDetail
       || selectedRopsKind
       || selectedPlatform
+      || selectedBusinessType
+      || selectedCertCategory
+      || selectedCreatedBy
       || annualReviewFocus
       || placeholderOnly,
   );
@@ -262,17 +279,47 @@ export function CertificatesView({
           </select>
         )}
 
-        <select
-          className="form-control select-control filter-select filter-select-md"
+        <input
+          type="text"
+          className="form-control filter-select filter-select-md"
+          placeholder="平台分类模糊查询"
           value={selectedPlatform}
           onChange={(e) => onSelectedPlatformChange(e.target.value)}
           aria-label="平台分类筛选"
+        />
+
+        <select
+          className="form-control select-control filter-select filter-select-md"
+          value={selectedBusinessType}
+          onChange={(e) => onSelectedBusinessTypeChange?.(e.target.value)}
+          aria-label="业务类型筛选"
         >
-          <option value="">全部平台分类</option>
-          {platforms.map((platform) => (
-            <option key={platform} value={platform}>{platform}</option>
+          <option value="">全部业务类型</option>
+          {BUSINESS_TYPES.map((businessType) => (
+            <option key={businessType} value={businessType}>{businessType}</option>
           ))}
         </select>
+
+        <select
+          className="form-control select-control filter-select filter-select-md"
+          value={selectedCertCategory}
+          onChange={(e) => onSelectedCertCategoryChange?.(e.target.value)}
+          aria-label="整理分类筛选"
+        >
+          <option value="">全部整理分类</option>
+          {categoryOptions.map((category) => (
+            <option key={category} value={category}>{category}</option>
+          ))}
+        </select>
+
+        <input
+          type="text"
+          className="form-control filter-select filter-select-md"
+          placeholder="录入人姓名/账号模糊查询"
+          value={selectedCreatedBy}
+          onChange={(e) => onSelectedCreatedByChange?.(e.target.value)}
+          aria-label="录入人筛选"
+        />
 
         {onPlaceholderOnlyChange && (placeholderCount > 0 || placeholderOnly) && (
           <button

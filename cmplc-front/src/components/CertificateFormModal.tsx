@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type Dispatch, type DragEvent, type FormEvent, type SetStateAction } from "react";
-import type { Certificate, CertificateType } from "../types";
+import type { Certificate, CertificateType, PlatformItem, PlatformType } from "../types";
 import type { CertificateFormState } from "../domain/certificateForm";
 import { isCocCertificateType, isEacCertificateType, isEmarkCertificateType, isRopsCertificateType, isWholeCertificate, isWholeCertificateCategory } from "../domain/certificates";
 import { BUSINESS_TYPES, EMARK_COMPONENT_DETAIL_OPTIONS, EMARK_COMPONENT_TYPES } from "../constants";
@@ -10,7 +10,9 @@ import { Icons } from "../icons";
 import { CertificateRelationPicker } from "./CertificateRelationPicker";
 import { EmarkNumberLinkInput } from "./EmarkNumberLinkInput";
 import { normalizeDateYear, normalizePastedDate } from "../utils/date";
-import { mergePlatformOptions, parsePlatformList, serializePlatformList } from "../utils/platforms";
+import { canonicalPlatformName, mergePlatformOptions, parsePlatformList, serializePlatformList } from "../utils/platforms";
+
+const PLATFORM_TYPE_FILTERS: readonly (PlatformType | "")[] = ["", "拖拉机", "收获机", "零部件"];
 
 type CertificateFormModalProps = {
   saving?: boolean;
@@ -20,6 +22,7 @@ type CertificateFormModalProps = {
   eacCategoryTags?: string[];
   categories: readonly string[];
   platforms: readonly string[];
+  platformItems?: readonly PlatformItem[];
   ropsKinds: readonly string[];
   subordinateOptions: Certificate[];
   wholeOptions: Certificate[];
@@ -44,6 +47,7 @@ export function CertificateFormModal({
   eacCategoryTags = [],
   categories,
   platforms,
+  platformItems = [],
   ropsKinds,
   subordinateOptions,
   wholeOptions,
@@ -61,6 +65,7 @@ export function CertificateFormModal({
 }: CertificateFormModalProps) {
   const { dialogProps, handleProps } = useDraggableDialog();
   const [isPlatformPickerOpen, setIsPlatformPickerOpen] = useState(false);
+  const [platformTypeFilter, setPlatformTypeFilter] = useState<PlatformType | "">("");
   const platformPickerRef = useRef<HTMLDivElement | null>(null);
   const selectedType = certificateTypes.find((item) => item.id === Number(form.type_id));
   const isEmark = isEmarkCertificateType(selectedType);
@@ -79,6 +84,19 @@ export function CertificateFormModal({
   const isEmarkGlass = isEmark && form.category === "零部件证书" && form.component_type === "玻璃";
   const selectedPlatforms = parsePlatformList(form.platform, platforms);
   const availablePlatforms = mergePlatformOptions(platforms, selectedPlatforms);
+  const platformTypeByName = new Map<string, PlatformType>();
+  for (const item of platformItems) {
+    platformTypeByName.set(canonicalPlatformName(item.name).toLowerCase(), item.platform_type);
+  }
+  const hasPlatformTypes = platformTypeByName.size > 0;
+  const getPlatformType = (name: string) => platformTypeByName.get(canonicalPlatformName(name).toLowerCase()) ?? "";
+  const platformGroups = (["拖拉机", "收获机", "零部件"] as const)
+    .map((type) => ({ type: type as PlatformType | "", items: availablePlatforms.filter((platform) => getPlatformType(platform) === type) }))
+    .filter((group) => group.items.length > 0);
+  const untypedPlatforms = availablePlatforms.filter((platform) => !getPlatformType(platform));
+  const visiblePlatformGroups = platformTypeFilter
+    ? platformGroups.filter((group) => group.type === platformTypeFilter)
+    : [...platformGroups, ...(untypedPlatforms.length > 0 ? [{ type: "" as PlatformType | "", items: untypedPlatforms }] : [])];
   const availableRopsKinds = Array.from(new Set([...ropsKinds, ...(form.rops_kind ? [form.rops_kind] : [])]));
   const availableEmarkRopsKinds = Array.from(new Set([...ropsKinds, ...(isEmarkRopsComponent && form.component_detail ? [form.component_detail] : [])]));
   // 非 emark 类型下，历史数据可能仍是“整机证书/零部件证书”，把当前值补进选项避免下拉显示空白
@@ -210,22 +228,45 @@ export function CertificateFormModal({
                         <span>可多选平台</span>
                         <button type="button" onClick={() => updateForm({ platform: "" })} disabled={selectedPlatforms.length === 0}>清空</button>
                       </div>
+                      {hasPlatformTypes && (
+                        <div className="platform-type-filter" role="group" aria-label="平台类型筛选">
+                          {PLATFORM_TYPE_FILTERS.map((type) => (
+                            <button
+                              key={type || "all"}
+                              type="button"
+                              className={`platform-type-filter-option ${platformTypeFilter === type ? "is-active" : ""}`}
+                              aria-pressed={platformTypeFilter === type}
+                              onClick={() => setPlatformTypeFilter(type)}
+                            >
+                              {type || "全部"}
+                            </button>
+                          ))}
+                        </div>
+                      )}
                       <div className="platform-option-grid">
-                        {availablePlatforms.map((platform) => (
-                          <label key={platform} className="platform-option">
-                            <input
-                              type="checkbox"
-                              checked={selectedPlatforms.some((item) => item.toLowerCase() === platform.toLowerCase())}
-                              onChange={(event) => {
-                                const next = event.target.checked
-                                  ? [...selectedPlatforms, platform]
-                                  : selectedPlatforms.filter((item) => item.toLowerCase() !== platform.toLowerCase());
-                                updateForm({ platform: serializePlatformList(next, platforms) });
-                              }}
-                            />
-                            <span>{platform}</span>
-                          </label>
+                        {visiblePlatformGroups.map((group) => (
+                          <div key={group.type || "untyped"} className="platform-option-group">
+                            {hasPlatformTypes && <span className="platform-option-group-label">{group.type || "未分类"}</span>}
+                            {group.items.map((platform) => (
+                              <label key={platform} className="platform-option">
+                                <input
+                                  type="checkbox"
+                                  checked={selectedPlatforms.some((item) => item.toLowerCase() === platform.toLowerCase())}
+                                  onChange={(event) => {
+                                    const next = event.target.checked
+                                      ? [...selectedPlatforms, platform]
+                                      : selectedPlatforms.filter((item) => item.toLowerCase() !== platform.toLowerCase());
+                                    updateForm({ platform: serializePlatformList(next, platforms) });
+                                  }}
+                                />
+                                <span>{platform}</span>
+                              </label>
+                            ))}
+                          </div>
                         ))}
+                        {visiblePlatformGroups.length === 0 && (
+                          <span className="platform-type-empty">该类型下暂无可选平台</span>
+                        )}
                       </div>
                     </div>
                   )}
@@ -374,6 +415,7 @@ export function CertificateFormModal({
                 editingCertificateId={editingCertificate?.id}
                 selectedIds={form.related_component_ids}
                 pendingPlaceholders={form.pending_placeholders}
+                componentPlatforms={platformItems.filter((item) => item.platform_type === "零部件").map((item) => item.name)}
                 onApplyBatch={(nextSelectedIds, nextPending) => updateForm({
                   related_component_ids: nextSelectedIds,
                   pending_placeholders: nextPending,

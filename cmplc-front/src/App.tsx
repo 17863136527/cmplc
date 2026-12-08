@@ -63,6 +63,9 @@ export default function App() {
   const [selectedComponentDetail, setSelectedComponentDetail] = useState("");
   const [selectedRopsKind, setSelectedRopsKind] = useState("");
   const [selectedPlatform, setSelectedPlatform] = useState("");
+  const [selectedBusinessType, setSelectedBusinessType] = useState("");
+  const [selectedCertCategory, setSelectedCertCategory] = useState("");
+  const [selectedCreatedBy, setSelectedCreatedBy] = useState("");
   const [annualReviewFocus, setAnnualReviewFocus] = useState(false);
   const [placeholderOnly, setPlaceholderOnly] = useState(false);
   const [selectedCertificateIds, setSelectedCertificateIds] = useState<number[]>([]);
@@ -136,6 +139,7 @@ export default function App() {
   const categoriesList = CERTIFICATE_CATEGORIES;
   const regCategoriesList = REGULATION_CATEGORIES;
   const platformsList = platforms.map((item) => item.name);
+  const certCategoryOptions = Array.from(new Set(certificates.map((item) => item.category).filter(Boolean))).sort();
   const ropsKindOptions = ROPS_KIND_OPTIONS;
 
   const { handleAddPlatform, handleDeletePlatform } = usePlatformManagement({
@@ -208,6 +212,9 @@ export default function App() {
     selectedComponentDetail,
     selectedRopsKind,
     selectedPlatform,
+    selectedBusinessType,
+    selectedCertCategory,
+    selectedCreatedBy,
     annualReviewFocus,
     placeholderOnly,
     selectedCertificateIds,
@@ -302,7 +309,8 @@ export default function App() {
   const resetCertificateFilters = () => {
     setSearchQuery(""); setSelectedType(""); setSelectedEmarkCategory("");
     setSelectedComponentType(""); setSelectedComponentDetail(""); setSelectedRopsKind("");
-    setSelectedPlatform(""); setAnnualReviewFocus(false); setPlaceholderOnly(false); setCertificatePage(1);
+    setSelectedPlatform(""); setSelectedBusinessType(""); setSelectedCertCategory(""); setSelectedCreatedBy("");
+    setAnnualReviewFocus(false); setPlaceholderOnly(false); setCertificatePage(1);
   };
 
   const changeTab = (tab: AppTab) => {
@@ -410,11 +418,15 @@ export default function App() {
               selectedComponentDetail={selectedComponentDetail}
               selectedRopsKind={selectedRopsKind}
               selectedPlatform={selectedPlatform}
+              selectedBusinessType={selectedBusinessType}
+              selectedCertCategory={selectedCertCategory}
+              selectedCreatedBy={selectedCreatedBy}
               annualReviewFocus={annualReviewFocus}
               placeholderOnly={placeholderOnly}
               placeholderCount={stats.placeholderCount}
               certificateTypes={certificateTypes}
               platforms={platformsList}
+              categoryOptions={certCategoryOptions}
               isPackageExportMode={isPackageExportMode}
               selectedTotal={selectedTotal}
               selectedCertificateIds={selectedCertificateIds}
@@ -451,6 +463,9 @@ export default function App() {
               onSelectedComponentDetailChange={(value) => { setSelectedComponentDetail(value); setCertificatePage(1); }}
               onSelectedRopsKindChange={(value) => { setSelectedRopsKind(value); setCertificatePage(1); }}
               onSelectedPlatformChange={(value) => { setSelectedPlatform(value); setCertificatePage(1); }}
+              onSelectedBusinessTypeChange={(value) => { setSelectedBusinessType(value); setCertificatePage(1); }}
+              onSelectedCertCategoryChange={(value) => { setSelectedCertCategory(value); setCertificatePage(1); }}
+              onSelectedCreatedByChange={(value) => { setSelectedCreatedBy(value); setCertificatePage(1); }}
               onPlaceholderOnlyChange={(value) => { setPlaceholderOnly(value); setCertificatePage(1); }}
               onClearFilters={resetCertificateFilters}
               onToggleVisibleCertificates={toggleVisibleCertificates}
@@ -509,6 +524,7 @@ export default function App() {
           eacCategoryTags={eacCategoryTags}
           categories={categoriesList}
           platforms={platformsList}
+          platformItems={platforms}
           ropsKinds={ropsKindOptions}
           subordinateOptions={subordinateCertificateOptions}
           wholeOptions={wholeCertificateOptions}
