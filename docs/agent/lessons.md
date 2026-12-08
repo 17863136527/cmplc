@@ -16,3 +16,11 @@
 - 证书使用计数/删除保护仍按 name 统计，与类型无关。
 - POST /platforms 不传 platform_type 时默认「拖拉机」——兼容旧备份包恢复链路（ensure_platforms_exist/seed/旧 .tcbackup 均无类型列）。
 - 迁移 c1mplc0011：加列 server_default='拖拉机' + 显式 UPDATE 历史行；生产随 api 启动自动执行。
+
+## 证书平台关联三需求设计决策（2026-12-08，用户确认）
+
+- 证书录入/编辑弹窗平台分类下拉：按平台类型分组展示（拖拉机/收获机/零部件/未分类），顶部类型 pill 可只看某一类；切换类型不清空已勾选平台；类型信息来自 platformItems（PlatformItem.platform_type），历史不在目录内的平台归「未分类」仅在全部下显示。
+- 整机证书「关联零部件证书」识别并加入旁的平台选择：选项仅 platform_type=零部件 的平台；语义为**限定识别匹配范围**（实时候选与批量识别只匹配该平台下证书，用户 2026-12-08 裁决），不给占位证书赋平台；不选=全库匹配（现状）。已关联列表展示不受筛选影响。
+- 证书列表筛选新增业务类型（BUSINESS_TYPES 固定值）、整理分类（证书数据动态去重）、录入人（created_by_name 动态去重）；与既有 emark 证书分类筛选并存互不影响。
+- 二轮调整（同日）：平台分类、录入人筛选由下拉改文本框模糊查询（searchTextMatches）；录入人同时匹配 created_by_name 与 created_by_username。用户中心虽有 integration_search（keyword 模糊 username/name），但证书行自带两字段，前端模糊即可，不引入额外请求与用户服务依赖。
+- 二轮布局：关联零部件证书输入框独占整行；「限定识别平台」下拉 + 「识别并加入」按钮移至下一行，下拉在前按钮在后、整行右对齐（快捷键提示留左）。CertificatesView.test 的 combobox 计数与末位断言已同步（平台改 textbox 后末位 combobox 为整理分类筛选）。
