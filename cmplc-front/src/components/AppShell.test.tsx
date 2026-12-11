@@ -10,10 +10,11 @@ import { AppSidebar } from "./AppSidebar";
 afterEach(cleanup);
 
 const defaultHeaderProps = {
-  isPackageExportMode: false,
+  isSelectionMode: false,
   canExportCertificateLedger: false,
   errorMessage: null,
   onEnterPackageExportMode: vi.fn(),
+  onEnterBatchDeleteMode: vi.fn(),
   onExportCertificateLedger: vi.fn(),
   onNewCertificate: vi.fn(),
   onNewRegulation: vi.fn(),

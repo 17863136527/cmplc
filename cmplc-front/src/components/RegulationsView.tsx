@@ -16,7 +16,8 @@ type RegulationsViewProps = {
   selectedRegion: string;
   selectedCategory: string;
   categories: string[];
-  isPackageExportMode: boolean;
+  isSelectionMode: boolean;
+  selectionMode: "export" | "delete";
   selectedTotal: number;
   selectedCertificateIds: number[];
   selectedRegulationIds: number[];
@@ -40,6 +41,7 @@ type RegulationsViewProps = {
   onOpenFile: (filePath: string | null) => void;
   onEditRegulation: (regulation: Regulation) => void;
   onDeleteRegulation: (id?: number) => void;
+  onDeleteSelectedRegulations: (ids: number[]) => void;
   onRegPointerDown: (event: React.PointerEvent<HTMLTableRowElement>, index: number) => void;
   onRegPointerMove: (event: React.PointerEvent<HTMLTableRowElement>) => void;
   onRegPointerUp: (event: React.PointerEvent<HTMLTableRowElement>) => void;
@@ -61,7 +63,8 @@ export function RegulationsView({
   selectedRegion,
   selectedCategory,
   categories,
-  isPackageExportMode,
+  isSelectionMode,
+  selectionMode,
   selectedTotal,
   selectedCertificateIds,
   selectedRegulationIds,
@@ -85,6 +88,7 @@ export function RegulationsView({
   onOpenFile,
   onEditRegulation,
   onDeleteRegulation,
+  onDeleteSelectedRegulations,
   onRegPointerDown,
   onRegPointerMove,
   onRegPointerUp,
@@ -99,7 +103,7 @@ export function RegulationsView({
   const getEffectiveColumnWidth = (columnKey: string) =>
     Math.max(getColumnWidth("regulations", columnKey), columnMinimums[columnKey] ?? 0);
   const visibleColumnKeys = [
-    ...(isPackageExportMode ? ["select"] : []),
+    ...(isSelectionMode ? ["select"] : []),
     "title",
     "region",
     "category",
@@ -154,10 +158,10 @@ export function RegulationsView({
         )}
       </div>
 
-      {isPackageExportMode && (
+      {isSelectionMode && (
         <div className="selection-toolbar">
           <div className="selection-summary">
-            已进入导出模式，已选 {selectedTotal} 项
+            {selectionMode === "delete" ? "已进入批量删除模式" : "已进入导出模式"}，已选 {selectedTotal} 项
             {selectedTotal > 0 && (
               <span>（证书 {selectedCertificateIds.length}，法规 {selectedRegulationIds.length}）</span>
             )}
@@ -166,16 +170,23 @@ export function RegulationsView({
             <button className="btn btn-secondary btn-sm" onClick={onToggleVisibleRegulations}>
               {allVisibleRegulationsSelected ? "取消选择当前法规" : "选择当前法规"}
             </button>
-            <button className="btn btn-primary btn-sm" onClick={onExportSelectionPackage} disabled={selectedTotal === 0}>
-              <Icons.Export /> 导出选中
-            </button>
+            {selectionMode === "export" && (
+              <button className="btn btn-primary btn-sm" onClick={onExportSelectionPackage} disabled={selectedTotal === 0}>
+                <Icons.Export /> 导出选中
+              </button>
+            )}
+            {canEdit && selectionMode === "delete" && selectedRegulationIds.length > 0 && (
+              <button className="btn btn-danger-solid btn-sm" onClick={() => onDeleteSelectedRegulations(selectedRegulationIds)}>
+                <Icons.Trash /> 删除选中法规
+              </button>
+            )}
             {selectedTotal > 0 && (
               <button className="btn btn-secondary btn-sm" onClick={onClearPackageSelection}>
                 清空选择
               </button>
             )}
             <button className="btn btn-secondary btn-sm" onClick={onExitPackageExportMode}>
-              退出导出
+              {selectionMode === "delete" ? "退出删除" : "退出导出"}
             </button>
           </div>
         </div>
@@ -190,7 +201,7 @@ export function RegulationsView({
         <div className="table-wrapper">
           <table className="custom-table" style={{ width: tableWidth }}>
             <colgroup>
-              {isPackageExportMode && <col style={{ width: getEffectiveColumnWidth("select") }} />}
+              {isSelectionMode && <col style={{ width: getEffectiveColumnWidth("select") }} />}
               <col style={{ width: getEffectiveColumnWidth("title") }} />
               <col style={{ width: getEffectiveColumnWidth("region") }} />
               <col style={{ width: getEffectiveColumnWidth("category") }} />
@@ -201,7 +212,7 @@ export function RegulationsView({
             </colgroup>
             <thead>
               <tr>
-                {isPackageExportMode && (
+                {isSelectionMode && (
                   <th className="export-select-col">
                     <input
                       type="checkbox"
@@ -232,7 +243,7 @@ export function RegulationsView({
                   onClick={(event) => onRegulationRowClick(event, regulation)}
                   className={`draggable-row ${draggedRegIndex === index ? "dragging-item" : ""} ${dragOverRegIndex === index ? "drag-over-item" : ""}`}
                 >
-                  {isPackageExportMode && (
+                  {isSelectionMode && (
                     <td
                       className="col-nowrap export-select-cell"
                       onPointerDown={(event) => event.stopPropagation()}

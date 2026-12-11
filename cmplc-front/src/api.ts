@@ -199,6 +199,7 @@ export const api = {
   addCertificate: (c: Certificate) => request<number>("/certificates", { method: "POST", body: JSON.stringify(c) }),
   updateCertificate: (c: Certificate) => request<void>(`/certificates/${c.id}`, { method: "PUT", body: JSON.stringify(c) }),
   deleteCertificate: (id: number) => request<void>(`/certificates/${id}`, { method: "DELETE" }),
+  batchDeleteCertificates: (ids: number[]) => request<{ deleted: number }>("/certificates/batch-delete", { method: "POST", body: JSON.stringify({ ids }) }),
   updateCertificateLinks: (
     wholeCertificateId: number,
     componentCertificateIds: number[],
@@ -218,6 +219,7 @@ export const api = {
   addRegulation: (r: Regulation) => request<number>("/regulations", { method: "POST", body: JSON.stringify(r) }),
   updateRegulation: (r: Regulation) => request<void>(`/regulations/${r.id}`, { method: "PUT", body: JSON.stringify(r) }),
   deleteRegulation: (id: number) => request<void>(`/regulations/${id}`, { method: "DELETE" }),
+  batchDeleteRegulations: (ids: number[]) => request<{ deleted: number }>("/regulations/batch-delete", { method: "POST", body: JSON.stringify({ ids }) }),
   addCertificateType: (ct: CertificateType) => request<number>("/certificate-types", { method: "POST", body: JSON.stringify(ct) }),
   updateCertificateType: (ct: CertificateType) => request<void>(`/certificate-types/${ct.id}`, { method: "PUT", body: JSON.stringify(ct) }),
   deleteCertificateType: (id: number) => request<void>(`/certificate-types/${id}`, { method: "DELETE" }),

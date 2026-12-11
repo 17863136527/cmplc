@@ -149,6 +149,16 @@
   filter: brightness(0.94);
 }
 
+.btn-danger-plain {
+  background: var(--color-danger-bg);
+  border-color: var(--color-danger-border);
+  color: var(--color-danger);
+}
+
+.btn-danger-plain:hover {
+  border-color: var(--color-danger);
+}
+
 .icon-btn {
   width: 34px;
   height: 34px;

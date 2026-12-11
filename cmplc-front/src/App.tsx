@@ -70,7 +70,8 @@ export default function App() {
   const [placeholderOnly, setPlaceholderOnly] = useState(false);
   const [selectedCertificateIds, setSelectedCertificateIds] = useState<number[]>([]);
   const [selectedRegulationIds, setSelectedRegulationIds] = useState<number[]>([]);
-  const [isPackageExportMode, setIsPackageExportMode] = useState(false);
+  const [selectionMode, setSelectionMode] = useState<"export" | "delete" | null>(null);
+  const isSelectionMode = selectionMode !== null;
   const [certificatePage, setCertificatePage] = useState(1);
   const [regulationPage, setRegulationPage] = useState(1);
   const [previewFile, setPreviewFile] = useState<{ filePath: string; fileName: string | null } | null>(null);
@@ -116,6 +117,8 @@ export default function App() {
     handleSaveRegulation,
     handleEditRegulation,
     handleDeleteRegulation,
+    handleBatchDeleteCertificates,
+    handleBatchDeleteRegulations,
     handleSaveType,
     handleEditType,
     handleDeleteType,
@@ -277,7 +280,7 @@ export default function App() {
   const {
     toggleCertificateSelection, toggleRegulationSelection,
     toggleVisibleCertificates, toggleVisibleRegulations,
-    clearPackageSelection, enterPackageExportMode, exitPackageExportMode,
+    clearPackageSelection, enterPackageExportMode, enterBatchDeleteMode, exitPackageExportMode,
     handleExportSelectionPackage, handleSaveAttachment, handleExportCertificateBundle,
     exportingBundle,
     handleExportCertificateRelations, handleExportCertificateLedger,
@@ -292,7 +295,7 @@ export default function App() {
     allVisibleCertificatesSelected,
     allVisibleRegulationsSelected,
     filteredCertificateIds,
-    setPackageExportMode: setIsPackageExportMode,
+    setSelectionMode,
     setLoading,
     fetchData,
     refreshCertificateNumberConflicts,
@@ -329,7 +332,8 @@ export default function App() {
       <main className="main-content">
         <PageToolbar
           activeTab={activeTab}
-          isPackageExportMode={isPackageExportMode}
+          isSelectionMode={isSelectionMode}
+          onEnterBatchDeleteMode={enterBatchDeleteMode}
           canExportCertificateLedger={filteredCertificates.length > 0}
           errorMessage={errorMsg}
           onEnterPackageExportMode={enterPackageExportMode}
@@ -368,7 +372,8 @@ export default function App() {
               selectedRegion={selectedRegion}
               selectedCategory={selectedCategory}
               categories={regCategoriesList}
-              isPackageExportMode={isPackageExportMode}
+              isSelectionMode={isSelectionMode}
+              selectionMode={selectionMode ?? "export"}
               selectedTotal={selectedTotal}
               selectedCertificateIds={selectedCertificateIds}
               selectedRegulationIds={selectedRegulationIds}
@@ -397,6 +402,7 @@ export default function App() {
               onOpenFile={handleOpenFile}
               onEditRegulation={handleEditRegulation}
               onDeleteRegulation={handleDeleteRegulation}
+              onDeleteSelectedRegulations={(ids) => handleBatchDeleteRegulations(ids, async () => { clearPackageSelection(); })}
               onRegPointerDown={handleRegPointerDown}
               onRegPointerMove={handleRegPointerMove}
               onRegPointerUp={handleRegPointerUp}
@@ -427,7 +433,8 @@ export default function App() {
               certificateTypes={certificateTypes}
               platforms={platformsList}
               categoryOptions={certCategoryOptions}
-              isPackageExportMode={isPackageExportMode}
+              isSelectionMode={isSelectionMode}
+              selectionMode={selectionMode ?? "export"}
               selectedTotal={selectedTotal}
               selectedCertificateIds={selectedCertificateIds}
               selectedRegulationIds={selectedRegulationIds}
@@ -476,6 +483,7 @@ export default function App() {
               onOpenFile={handleOpenFile}
               onEditCertificate={handleEditCertificate}
               onDeleteCertificate={handleDeleteCertificate}
+              onDeleteSelectedCertificates={(ids) => handleBatchDeleteCertificates(ids, async () => { clearPackageSelection(); })}
               onCertPointerDown={handleCertPointerDown}
               onCertPointerMove={handleCertPointerMove}
               onCertPointerUp={handleCertPointerUp}

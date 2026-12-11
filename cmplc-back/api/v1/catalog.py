@@ -6,7 +6,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from fastapi.responses import Response
-from pydantic import BaseModel, model_validator
+from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import select
 from sqlalchemy.exc import DataError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -79,6 +79,10 @@ def _download(filename: str, content: bytes, media_type: str, report: dict | Non
 
 class IdList(BaseModel):
     ids: list[int]
+
+
+class BatchDeleteInput(BaseModel):
+    ids: list[int] = Field(min_length=1, max_length=1000)
 
 
 class PlaceholderComponentInput(BaseModel):
@@ -271,6 +275,19 @@ async def remove_certificate(certificate_id: int, session: AsyncSession = Depend
         _fail(error)
 
 
+@router.post("/certificates/batch-delete")
+async def batch_remove_certificates(body: BatchDeleteInput, session: AsyncSession = Depends(get_db), user: dict = Depends(require_editor)):
+    try:
+        for certificate_id in body.ids:
+            item = await get_certificate(session, certificate_id)
+            name = item.name
+            await delete_certificate(session, certificate_id)
+            await log_operation(session, user, "delete", "certificate", certificate_id, name)
+    except (RecordError, ValueError, DataError) as error:
+        _fail(error)
+    return {"deleted": len(body.ids)}
+
+
 @router.put("/certificates/{certificate_id}/links")
 async def update_links(certificate_id: int, body: ChildLinks, session: AsyncSession = Depends(get_db), user: dict = Depends(require_editor)):
     try:
@@ -363,6 +380,21 @@ async def remove_regulation(regulation_id: int, session: AsyncSession = Depends(
         await log_operation(session, user, "delete", "regulation", regulation_id, title)
     except (RecordError, ValueError, DataError) as error:
         _fail(error)
+
+
+@router.post("/regulations/batch-delete")
+async def batch_remove_regulations(body: BatchDeleteInput, session: AsyncSession = Depends(get_db), user: dict = Depends(require_editor)):
+    try:
+        for regulation_id in body.ids:
+            item = await session.get(Regulation, regulation_id)
+            if item is None:
+                raise RecordError("法规不存在。")
+            title = item.title
+            await delete_regulation(session, regulation_id)
+            await log_operation(session, user, "delete", "regulation", regulation_id, title)
+    except (RecordError, ValueError, DataError) as error:
+        _fail(error)
+    return {"deleted": len(body.ids)}
 
 
 @router.get("/annual-reviews")

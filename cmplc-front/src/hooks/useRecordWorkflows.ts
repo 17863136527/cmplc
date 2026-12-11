@@ -501,6 +501,28 @@ export function useRecordWorkflows({
         regulation?.title,
       );
     },
+    handleBatchDeleteCertificates: (ids: number[], afterRefresh?: () => Promise<void>) => {
+      if (!ids.length) return;
+      confirmDelete(
+        { title: "批量删除证书", description: `确定删除选中的 ${ids.length} 本证书吗？此操作不可撤销。`, confirmLabel: "删除证书", tone: "danger" },
+        async () => { await api.batchDeleteCertificates(ids); },
+        "证书已批量删除",
+        "证书批量删除失败",
+        `${ids.length} 本`,
+        afterRefresh,
+      );
+    },
+    handleBatchDeleteRegulations: (ids: number[], afterRefresh?: () => Promise<void>) => {
+      if (!ids.length) return;
+      confirmDelete(
+        { title: "批量删除法规", description: `确定删除选中的 ${ids.length} 部法规吗？此操作不可撤销。`, confirmLabel: "删除法规", tone: "danger" },
+        async () => { await api.batchDeleteRegulations(ids); },
+        "法规已批量删除",
+        "法规批量删除失败",
+        `${ids.length} 部`,
+        afterRefresh,
+      );
+    },
     handleSaveType,
     handleEditType: (type: CertificateType) => {
       setEditingType(type);

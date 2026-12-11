@@ -8,10 +8,11 @@ import "./AppHeader.css";
 
 type PageToolbarProps = {
   activeTab: AppTab;
-  isPackageExportMode: boolean;
+  isSelectionMode: boolean;
   canExportCertificateLedger: boolean;
   errorMessage: string | null;
   onEnterPackageExportMode: () => void;
+  onEnterBatchDeleteMode: () => void;
   onExportCertificateLedger: () => void;
   onNewCertificate: () => void;
   onNewRegulation: () => void;
@@ -89,10 +90,11 @@ export function AppHeader() {
 
 export function PageToolbar({
   activeTab,
-  isPackageExportMode,
+  isSelectionMode,
   canExportCertificateLedger,
   errorMessage,
   onEnterPackageExportMode,
+  onEnterBatchDeleteMode,
   onExportCertificateLedger,
   onNewCertificate,
   onNewRegulation,
@@ -106,9 +108,14 @@ export function PageToolbar({
       <div className="top-bar-actions">
         {activeTab === "regulations" && (
           <>
-            {!isPackageExportMode && (
+            {!isSelectionMode && (
               <button className="btn btn-secondary" onClick={onEnterPackageExportMode}>
                 <Icons.Export /> 选择导出
+              </button>
+            )}
+            {!isSelectionMode && canEdit && (
+              <button className="btn btn-danger-plain" onClick={onEnterBatchDeleteMode}>
+                <Icons.Trash /> 批量删除
               </button>
             )}
             {canEdit && (
@@ -120,9 +127,14 @@ export function PageToolbar({
         )}
         {activeTab === "certificates" && (
           <>
-            {!isPackageExportMode && (
+            {!isSelectionMode && (
               <button className="btn btn-secondary" onClick={onEnterPackageExportMode}>
                 <Icons.Export /> 选择导出
+              </button>
+            )}
+            {!isSelectionMode && canEdit && (
+              <button className="btn btn-danger-plain" onClick={onEnterBatchDeleteMode}>
+                <Icons.Trash /> 批量删除
               </button>
             )}
             <button className="btn btn-secondary" onClick={onExportCertificateLedger} disabled={!canExportCertificateLedger}>

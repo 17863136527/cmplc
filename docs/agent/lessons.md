@@ -24,3 +24,4 @@
 - 证书列表筛选新增业务类型（BUSINESS_TYPES 固定值）、整理分类（证书数据动态去重）、录入人（created_by_name 动态去重）；与既有 emark 证书分类筛选并存互不影响。
 - 二轮调整（同日）：平台分类、录入人筛选由下拉改文本框模糊查询（searchTextMatches）；录入人同时匹配 created_by_name 与 created_by_username。用户中心虽有 integration_search（keyword 模糊 username/name），但证书行自带两字段，前端模糊即可，不引入额外请求与用户服务依赖。
 - 二轮布局：关联零部件证书输入框独占整行；「限定识别平台」下拉 + 「识别并加入」按钮移至下一行，下拉在前按钮在后、整行右对齐（快捷键提示留左）。CertificatesView.test 的 combobox 计数与末位断言已同步（平台改 textbox 后末位 combobox 为整理分类筛选）。
+- 2026-12-11 批量删除收尾：破坏性操作的**常驻入口**按钮用 plain 浅红（.btn-danger-plain，--color-danger-bg/-border token），实心红 .btn-danger-solid 只留给进入删除模式后的上下文确认动作与确认弹窗；用户嫌常驻实心红突兀（12-11 裁决）。

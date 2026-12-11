@@ -14,7 +14,7 @@ type DataTransferOptions = {
   allVisibleCertificatesSelected: boolean;
   allVisibleRegulationsSelected: boolean;
   filteredCertificateIds: number[];
-  setPackageExportMode: Dispatch<SetStateAction<boolean>>;
+  setSelectionMode: Dispatch<SetStateAction<"export" | "delete" | null>>;
   setLoading: Dispatch<SetStateAction<boolean>>;
   fetchData: () => Promise<void>;
   refreshCertificateNumberConflicts: () => Promise<void>;
@@ -48,7 +48,7 @@ export function useDataTransfers({
   allVisibleCertificatesSelected,
   allVisibleRegulationsSelected,
   filteredCertificateIds,
-  setPackageExportMode,
+  setSelectionMode,
   setLoading,
   fetchData,
   refreshCertificateNumberConflicts,
@@ -62,7 +62,7 @@ export function useDataTransfers({
   };
   const exitPackageExportMode = () => {
     clearPackageSelection();
-    setPackageExportMode(false);
+    setSelectionMode(null);
   };
 
   return {
@@ -114,7 +114,8 @@ export function useDataTransfers({
       ? current.filter((id) => !visibleRegulationIds.includes(id))
       : Array.from(new Set([...current, ...visibleRegulationIds]))),
     clearPackageSelection,
-    enterPackageExportMode: () => setPackageExportMode(true),
+    enterPackageExportMode: () => setSelectionMode("export"),
+    enterBatchDeleteMode: () => setSelectionMode("delete"),
     exitPackageExportMode,
     handleExportSelectionPackage: async () => {
       if (selectedCertificateIds.length + selectedRegulationIds.length === 0) {

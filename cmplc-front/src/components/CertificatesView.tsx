@@ -47,7 +47,8 @@ type CertificatesViewProps = {
   certificateTypes: CertificateType[];
   platforms: string[];
   categoryOptions?: string[];
-  isPackageExportMode: boolean;
+  isSelectionMode: boolean;
+  selectionMode: "export" | "delete";
   selectedTotal: number;
   selectedCertificateIds: number[];
   selectedRegulationIds: number[];
@@ -79,6 +80,7 @@ type CertificatesViewProps = {
   onOpenFile: (filePath: string | null) => void;
   onEditCertificate: (certificate: Certificate) => void;
   onDeleteCertificate: (id?: number) => void;
+  onDeleteSelectedCertificates: (ids: number[]) => void;
   onCertPointerDown: (event: React.PointerEvent<HTMLTableRowElement>, index: number) => void;
   onCertPointerMove: (event: React.PointerEvent<HTMLTableRowElement>) => void;
   onCertPointerUp: (event: React.PointerEvent<HTMLTableRowElement>) => void;
@@ -112,7 +114,8 @@ export function CertificatesView({
   placeholderCount = 0,
   certificateTypes,
   categoryOptions = [],
-  isPackageExportMode,
+  isSelectionMode,
+  selectionMode,
   selectedTotal,
   selectedCertificateIds,
   selectedRegulationIds,
@@ -144,6 +147,7 @@ export function CertificatesView({
   onOpenFile,
   onEditCertificate,
   onDeleteCertificate,
+  onDeleteSelectedCertificates,
   onCertPointerDown,
   onCertPointerMove,
   onCertPointerUp,
@@ -180,7 +184,7 @@ export function CertificatesView({
     Math.max(getColumnWidth("certificates", columnKey), columnMinimums[columnKey] ?? 0);
   const visibleColumnKeys = [
     "businessType",
-    ...(isPackageExportMode ? ["select"] : []),
+    ...(isSelectionMode ? ["select"] : []),
     "name",
     "number",
     "type",
@@ -342,10 +346,10 @@ export function CertificatesView({
         )}
       </div>
 
-      {isPackageExportMode && (
+      {isSelectionMode && (
         <div className="selection-toolbar">
           <div className="selection-summary">
-            已进入导出模式，已选 {selectedTotal} 项
+            {selectionMode === "delete" ? "已进入批量删除模式" : "已进入导出模式"}，已选 {selectedTotal} 项
             {selectedTotal > 0 && (
               <span>（证书 {selectedCertificateIds.length}，法规 {selectedRegulationIds.length}）</span>
             )}
@@ -354,16 +358,23 @@ export function CertificatesView({
             <button className="btn btn-secondary btn-sm" onClick={onToggleVisibleCertificates}>
               {allVisibleCertificatesSelected ? "取消选择当前证书" : "选择当前证书"}
             </button>
-            <button className="btn btn-primary btn-sm" onClick={onExportSelectionPackage} disabled={selectedTotal === 0}>
-              <Icons.Export /> 导出选中
-            </button>
+            {selectionMode === "export" && (
+              <button className="btn btn-primary btn-sm" onClick={onExportSelectionPackage} disabled={selectedTotal === 0}>
+                <Icons.Export /> 导出选中
+              </button>
+            )}
+            {canEdit && selectionMode === "delete" && selectedCertificateIds.length > 0 && (
+              <button className="btn btn-danger-solid btn-sm" onClick={() => onDeleteSelectedCertificates(selectedCertificateIds)}>
+                <Icons.Trash /> 删除选中证书
+              </button>
+            )}
             {selectedTotal > 0 && (
               <button className="btn btn-secondary btn-sm" onClick={onClearPackageSelection}>
                 清空选择
               </button>
             )}
             <button className="btn btn-secondary btn-sm" onClick={onExitPackageExportMode}>
-              退出导出
+              {selectionMode === "delete" ? "退出删除" : "退出导出"}
             </button>
           </div>
         </div>
@@ -379,7 +390,7 @@ export function CertificatesView({
           <table className="custom-table" style={{ width: tableWidth }}>
             <colgroup>
               <col style={{ width: getEffectiveColumnWidth("businessType") }} />
-              {isPackageExportMode && <col style={{ width: getEffectiveColumnWidth("select") }} />}
+              {isSelectionMode && <col style={{ width: getEffectiveColumnWidth("select") }} />}
               <col style={{ width: getEffectiveColumnWidth("name") }} />
               <col style={{ width: getEffectiveColumnWidth("number") }} />
               <col style={{ width: getEffectiveColumnWidth("type") }} />
@@ -396,7 +407,7 @@ export function CertificatesView({
             <thead>
               <tr>
                 {renderResizableHeader("业务类型", "certificates", "businessType", { min: columnMinimums.businessType, max: 1200 })}
-                {isPackageExportMode && (
+                {isSelectionMode && (
                   <th className="export-select-col">
                     <input
                       type="checkbox"
@@ -435,7 +446,7 @@ export function CertificatesView({
                     className={`draggable-row ${certificate.is_placeholder ? "is-placeholder-row" : ""} ${draggedCertIndex === index ? "dragging-item" : ""} ${dragOverCertIndex === index ? "drag-over-item" : ""}`}
                   >
                     <td className="col-nowrap"><span className="table-cell-text">{certificate.business_type || ""}</span></td>
-                    {isPackageExportMode && (
+                    {isSelectionMode && (
                       <td
                         className="col-nowrap export-select-cell"
                         onPointerDown={(event) => event.stopPropagation()}

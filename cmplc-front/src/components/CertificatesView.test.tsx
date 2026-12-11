@@ -41,7 +41,8 @@ const initialFilterState: FilterState = {
 const staticProps = {
   certificateTypes,
   platforms: ["P1000", "P2000"],
-  isPackageExportMode: false,
+  isSelectionMode: false,
+  selectionMode: "export" as const,
   selectedTotal: 0,
   selectedCertificateIds: [],
   selectedRegulationIds: [],
@@ -61,6 +62,7 @@ const staticProps = {
   onOpenFile: vi.fn(),
   onEditCertificate: vi.fn(),
   onDeleteCertificate: vi.fn(),
+  onDeleteSelectedCertificates: vi.fn(),
   onCertPointerDown: vi.fn(),
   onCertPointerMove: vi.fn(),
   onCertPointerUp: vi.fn(),
@@ -96,7 +98,7 @@ function CertificateFilterHarness({ initialState = initialFilterState, rows = []
       {...filters}
       filteredCertificates={rows}
       totalCertificates={rows.length}
-      isPackageExportMode={exportMode}
+      isSelectionMode={exportMode}
       onSearchQueryChange={(value) => setFilters((current) => ({ ...current, searchQuery: value }))}
       onSelectedTypeChange={(value) => setFilters((current) => ({
         ...current,

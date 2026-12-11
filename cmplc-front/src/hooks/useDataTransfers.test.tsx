@@ -12,7 +12,7 @@ const report: CertificateBundleExportReport = { package_path: "assembly.csv", ex
 const options = () => ({
   selectedCertificateIds: [], setSelectedCertificateIds: vi.fn(), selectedRegulationIds: [], setSelectedRegulationIds: vi.fn(),
   visibleCertificateIds: [], visibleRegulationIds: [], allVisibleCertificatesSelected: false, allVisibleRegulationsSelected: false,
-  filteredCertificateIds: [], setPackageExportMode: vi.fn(), setLoading: vi.fn(), fetchData: vi.fn(),
+  filteredCertificateIds: [], setSelectionMode: vi.fn(), setLoading: vi.fn(), fetchData: vi.fn(),
   refreshCertificateNumberConflicts: vi.fn(), notify: vi.fn(),
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
