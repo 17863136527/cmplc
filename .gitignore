@@ -5,3 +5,8 @@
 # vite.config 编译产物（勿提交，.ts 为唯一源）
 cmplc-front/vite.config.js
 cmplc-front/vite.config.d.ts
+.DS_Store
+*.log
+backup-pre-rewrite-*.git/
+*.db.bak-*
+.tmp*/
