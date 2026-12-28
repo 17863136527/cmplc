@@ -3,6 +3,7 @@ import { useAuth } from "../auth";
 import { Icons } from "../icons";
 import type { Regulation } from "../types";
 import { Pagination } from "./Pagination";
+import { normalizeRecordAttachments } from "../utils/attachments";
 import { REGULATION_REGIONS } from "../constants";
 
 type ResizableHeaderOptions = {
@@ -38,7 +39,7 @@ type RegulationsViewProps = {
   onClearPackageSelection: () => void;
   onExitPackageExportMode: () => void;
   onToggleRegulationSelection: (id?: number) => void;
-  onOpenFile: (filePath: string | null) => void;
+  onOpenFile: (filePath: string | null, fileName?: string | null) => void;
   onEditRegulation: (regulation: Regulation) => void;
   onDeleteRegulation: (id?: number) => void;
   onDeleteSelectedRegulations: (ids: number[]) => void;
@@ -276,14 +277,26 @@ export function RegulationsView({
                     </span>
                   </td>
                   <td className="col-attachment">
-                    {regulation.file_path ? (
-                      <div className="attachment-link" onClick={() => onOpenFile(regulation.file_path)}>
-                        <Icons.File />
-                        <span className="table-cell-text" title={regulation.file_name || undefined}>{regulation.file_name}</span>
-                      </div>
-                    ) : (
-                      <span style={{ color: "var(--text-muted)", fontSize: "13px" }}>无原文</span>
-                    )}
+                    {(() => {
+                      const attachments = normalizeRecordAttachments(regulation);
+                      if (attachments.length === 0) {
+                        return <span style={{ color: "var(--text-muted)", fontSize: "13px" }}>无原文</span>;
+                      }
+                      const primary = attachments[0];
+                      return (
+                        <div className="attachment-link" onClick={() => onOpenFile(primary.file_path, primary.file_name)}>
+                          <Icons.File />
+                          <span className="table-cell-text" title={attachments.map((item) => item.file_name).join(" / ")}>
+                            {primary.file_name}
+                          </span>
+                          {attachments.length > 1 && (
+                            <span className="attachment-count-badge" title={`共 ${attachments.length} 个附件`}>
+                              +{attachments.length - 1}
+                            </span>
+                          )}
+                        </div>
+                      );
+                    })()}
                   </td>
                   <td className="table-actions-cell">
                     <div className="table-actions" onClick={(event) => event.stopPropagation()}>

@@ -36,12 +36,45 @@ def test_new_and_existing_database_upgrade(tmp_path, existing_v2):
     result = migrate(database)
     assert result.returncode == 0, result.stderr
     with closing(sqlite3.connect(database)) as connection:
-        assert connection.execute("SELECT version_num FROM alembic_version").fetchone()[0] == "c1mplc0011"
+        assert connection.execute("SELECT version_num FROM alembic_version").fetchone()[0] == "c1mplc0012"
         assert connection.execute("SELECT id FROM tire_pairing_lock").fetchall() == [(1,)]
         assert connection.execute("SELECT key FROM attachments").fetchall() == ([(valid_key,)] if existing_v2 else [])
     if existing_v2:
         assert "../bad" in result.stderr
     assert migrate(database).returncode == 0
+
+
+def test_multi_attachment_upgrade_backfills_legacy_rows(tmp_path):
+    database = tmp_path / "legacy-attachments.db"
+    result = migrate(database, "c1mplc0011")
+    assert result.returncode == 0, result.stderr
+    key = "objects/" + "b" * 32 + ".pdf"
+    with closing(sqlite3.connect(database)) as db, db:
+        db.execute("INSERT INTO certificate_types (id, name) VALUES (10, 'legacy')")
+        db.execute("""
+            INSERT INTO certificates (id, name, number, normalized_number, type_id, category, file_path, file_name)
+            VALUES (7, 'A', 'A', 'A', 10, 'test', ?, '原件.pdf')
+        """, (key,))
+        db.executemany("""
+            INSERT INTO regulations (id, title, region, category, file_path, file_name)
+            VALUES (?, 'R', 'EU', 'test', ?, ?)
+        """, [(7, key, ""), (8, key, None), (9, "", "stale"), (10, None, None)])
+    result = migrate(database)
+    assert result.returncode == 0, result.stderr
+    with closing(sqlite3.connect(database)) as db:
+        assert db.execute("""
+            SELECT entity_type, entity_id, file_path, file_name, sort_order FROM record_attachments
+            ORDER BY entity_type, entity_id
+        """).fetchall() == [
+            ("certificate", 7, key, "原件.pdf", 0),
+            ("regulation", 7, key, key, 0),
+            ("regulation", 8, key, key, 0),
+        ]
+        assert db.execute("SELECT file_path, file_name FROM regulations ORDER BY id").fetchall() == [
+            (key, key), (key, key), (None, None), (None, None),
+        ]
+        indexes = {row[1] for row in db.execute("PRAGMA index_list(record_attachments)")}
+        assert {"ix_record_attachments_entity", "ix_record_attachments_file_path"} <= indexes
 
 
 def test_upgrade_stops_before_schema_changes_on_invalid_history(tmp_path):
@@ -123,6 +156,7 @@ def test_sqlite_import_cli_registers_attachment_and_preserves_source(tmp_path):
     (attachments / "scan.pdf").write_bytes(b"legacy attachment")
     with closing(legacy_source()) as source, closing(sqlite3.connect(source_file)) as destination:
         source.execute("UPDATE certificates SET file_path='scan.pdf', file_name='scan.pdf'")
+        source.execute("INSERT INTO regulations VALUES (2, 'R', 'EU', 'test', 'scan.pdf', 'rule.pdf', NULL, 0)")
         source.commit()
         source.backup(destination)
     before = hashlib.sha256(source_file.read_bytes()).hexdigest()
@@ -137,5 +171,9 @@ def test_sqlite_import_cli_registers_attachment_and_preserves_source(tmp_path):
     with closing(sqlite3.connect(target)) as connection:
         key, policy = connection.execute("SELECT file_path, annual_review_policy FROM certificates").fetchone()
         assert policy == "inherit"
-        assert connection.execute("SELECT key FROM attachments").fetchall() == [(key,)]
+        reg_id, reg_key = connection.execute("SELECT id, file_path FROM regulations").fetchone()
+        assert set(connection.execute("SELECT key FROM attachments")) == {(key,), (reg_key,)}
+        assert connection.execute(
+            "SELECT entity_type, entity_id, file_path, file_name, sort_order FROM record_attachments ORDER BY entity_type"
+        ).fetchall() == [("certificate", 1, key, "scan.pdf", 0), ("regulation", reg_id, reg_key, "rule.pdf", 0)]
         assert (tmp_path / "target-storage" / key).read_bytes() == b"legacy attachment"

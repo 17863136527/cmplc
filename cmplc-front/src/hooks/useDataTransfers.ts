@@ -1,7 +1,8 @@
 import { useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { api } from "../api";
-import type { AttachmentRecordKind, Certificate, CertificateBundleExportMode, ImportPackageReport } from "../types";
+import type { AttachmentRecordKind, Certificate, CertificateBundleExportMode, ImportPackageReport, RecordAttachment } from "../types";
 import type { ToastKind } from "../components/ToastViewport";
+import { formatApiError } from "../utils/attachments";
 
 type Notify = (kind: ToastKind, title: string, detail?: string, duration?: number) => void;
 type DataTransferOptions = {
@@ -67,12 +68,14 @@ export function useDataTransfers({
 
   return {
     exportingBundle,
-    handleSaveAttachment: async (recordKind: AttachmentRecordKind, recordId: number) => {
+    handleSaveAttachment: async (recordKind: AttachmentRecordKind, recordId: number, attachment?: RecordAttachment) => {
       try {
-        const destination = await api.saveAttachment(recordKind, recordId);
+        const destination = await api.saveAttachment(recordKind, recordId, attachment
+          ? { attachmentId: attachment.id, filePath: attachment.file_path }
+          : undefined);
         if (destination) notify("success", "附件已另存为", destination, 6500);
       } catch (error) {
-        notify("error", "附件另存为失败", String(error));
+        notify("error", "附件另存为失败", formatApiError(error));
       }
     },
     handleExportCertificateBundle: async (certificate: Certificate, mode: CertificateBundleExportMode = "files") => {

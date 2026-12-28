@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Icons } from "../icons";
 import type { Certificate, CertificateBundleExportMode } from "../types";
+import { normalizeRecordAttachments } from "../utils/attachments";
 
 type Props = {
   certificate: Certificate;
@@ -11,7 +12,7 @@ type Props = {
 
 export function CertificateBundleExport({ certificate, components, busy, onExport }: Props) {
   const [mode, setMode] = useState<CertificateBundleExportMode>("files");
-  const registeredFiles = [certificate, ...components].filter((item) => Boolean(item.file_path)).length;
+  const registeredFiles = [certificate, ...components].filter((item) => normalizeRecordAttachments(item).length > 0).length;
 
   return (
     <section className="bundle-export-section" aria-label="整套证书导出" aria-busy={busy}>

@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, func
+from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from core.database import Base
@@ -86,7 +86,7 @@ class OperationLog(Base):
     name: Mapped[str | None] = mapped_column(String(128), nullable=True)
     # upload/delete/download/preview
     action: Mapped[str] = mapped_column(String(16), nullable=False)
-    # certificate/regulation/package/attachment
+    # certificate/regulation/annual_review/package/attachment
     target_kind: Mapped[str] = mapped_column(String(16), nullable=False)
     target_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     target_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
@@ -135,6 +135,22 @@ class Attachment(Base):
     __tablename__ = "attachments"
 
     key: Mapped[str] = mapped_column(String(512), primary_key=True)
+
+
+class RecordAttachment(Base):
+    __tablename__ = "record_attachments"
+    __table_args__ = (
+        Index("ix_record_attachments_entity", "entity_type", "entity_id", "sort_order", "id"),
+        Index("ix_record_attachments_file_path", "file_path"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    entity_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    entity_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    file_path: Mapped[str] = mapped_column(String(512), nullable=False)
+    file_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, server_default=func.now())
 
 
 class EacCategoryTag(Base):

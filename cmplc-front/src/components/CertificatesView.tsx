@@ -11,6 +11,7 @@ import type { AnnualReviewStatus } from "../domain/annualReview";
 import { Icons } from "../icons";
 import type { Certificate, CertificateType } from "../types";
 import { Pagination } from "./Pagination";
+import { normalizeRecordAttachments } from "../utils/attachments";
 
 type CertificateStatusInfo = {
   status: string;
@@ -77,7 +78,7 @@ type CertificatesViewProps = {
   onClearPackageSelection: () => void;
   onExitPackageExportMode: () => void;
   onToggleCertificateSelection: (id?: number) => void;
-  onOpenFile: (filePath: string | null) => void;
+  onOpenFile: (filePath: string | null, fileName?: string | null) => void;
   onEditCertificate: (certificate: Certificate) => void;
   onDeleteCertificate: (id?: number) => void;
   onDeleteSelectedCertificates: (ids: number[]) => void;
@@ -525,16 +526,26 @@ export function CertificatesView({
                       </span>
                     </td>
                     <td className="col-attachment">
-                      {certificate.file_path ? (
-                        <div className="attachment-link" onClick={() => onOpenFile(certificate.file_path)}>
-                          <Icons.File />
-                          <span className="table-cell-text" title={certificate.file_name || undefined}>
-                            {certificate.file_name}
-                          </span>
-                        </div>
-                      ) : (
-                        <span style={{ color: "var(--text-muted)", fontSize: "13px" }}>无扫描件</span>
-                      )}
+                      {(() => {
+                        const attachments = normalizeRecordAttachments(certificate);
+                        if (attachments.length === 0) {
+                          return <span style={{ color: "var(--text-muted)", fontSize: "13px" }}>无扫描件</span>;
+                        }
+                        const primary = attachments[0];
+                        return (
+                          <div className="attachment-link" onClick={() => onOpenFile(primary.file_path, primary.file_name)}>
+                            <Icons.File />
+                            <span className="table-cell-text" title={attachments.map((item) => item.file_name).join(" / ")}>
+                              {primary.file_name}
+                            </span>
+                            {attachments.length > 1 && (
+                              <span className="attachment-count-badge" title={`共 ${attachments.length} 个附件`}>
+                                +{attachments.length - 1}
+                              </span>
+                            )}
+                          </div>
+                        );
+                      })()}
                     </td>
                     <td className="col-nowrap table-actions-cell">
                       <div className="table-actions" onClick={(event) => event.stopPropagation()}>

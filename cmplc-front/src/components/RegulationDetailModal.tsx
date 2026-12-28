@@ -1,14 +1,15 @@
 import { useAuth } from "../auth";
 import { Icons } from "../icons";
-import type { Regulation } from "../types";
+import type { RecordAttachment, Regulation } from "../types";
 import { useDraggableDialog } from "../hooks/useDraggableDialog";
+import { normalizeRecordAttachments } from "../utils/attachments";
 
 type RegulationDetailModalProps = {
   regulation: Regulation;
   onClose: () => void;
   onEdit: (regulation: Regulation) => void;
-  onOpenFile: (filePath: string | null) => void;
-  onSaveAttachment: () => void;
+  onOpenFile: (filePath: string | null, fileName?: string | null) => void;
+  onSaveAttachment: (attachment?: RecordAttachment) => void;
 };
 
 export function RegulationDetailModal({
@@ -20,6 +21,7 @@ export function RegulationDetailModal({
 }: RegulationDetailModalProps) {
   const { dialogProps, handleProps } = useDraggableDialog(regulation.id);
   const { canEdit } = useAuth();
+  const attachments = normalizeRecordAttachments(regulation);
   return (
     <div className="modal-overlay" onClick={onClose}>
       <div {...dialogProps} className="modal-content draggable-dialog" role="dialog" aria-modal="true" aria-label="法规详细信息" onClick={(e) => e.stopPropagation()}>
@@ -43,14 +45,25 @@ export function RegulationDetailModal({
             </div>
           </div>
 
-          {regulation.file_path && (
+          {attachments.length > 0 && (
             <div style={{ borderTop: "1px solid var(--border-color)", paddingTop: "16px" }}>
-              <h4 style={{ fontSize: "13px", color: "var(--text-secondary)", marginBottom: "8px" }}>原文附件</h4>
-              <div className="attachment-link" style={{ fontSize: "14px" }} onClick={() => onOpenFile(regulation.file_path)}>
-                <Icons.File />
-                <span>打开附件：{regulation.file_name}</span>
+              <h4 style={{ fontSize: "13px", color: "var(--text-secondary)", marginBottom: "8px" }}>
+                原文附件（{attachments.length}）
+              </h4>
+              <div className="detail-attachment-list">
+                {attachments.map((att, index) => (
+                  <div key={att.id ?? `${att.file_path}-${index}`} className="detail-attachment-row">
+                    <div className="attachment-link" style={{ fontSize: "14px" }} onClick={() => onOpenFile(att.file_path, att.file_name)}>
+                      <Icons.File />
+                      <span title={att.file_name}>{att.file_name}</span>
+                    </div>
+                    <div className="detail-attachment-btns">
+                      <button type="button" className="btn btn-secondary btn-sm" onClick={() => onOpenFile(att.file_path, att.file_name)}>预览</button>
+                      <button type="button" className="btn btn-secondary btn-sm" onClick={() => onSaveAttachment(att)}><Icons.Export /> 另存为</button>
+                    </div>
+                  </div>
+                ))}
               </div>
-              <button className="btn btn-secondary btn-sm attachment-save" onClick={onSaveAttachment}><Icons.Export /> 另存为</button>
             </div>
           )}
         </div>

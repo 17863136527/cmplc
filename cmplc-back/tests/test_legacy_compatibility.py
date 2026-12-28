@@ -21,7 +21,7 @@ def _make_package(manifest: dict) -> bytes:
 
 
 def test_v1_initial_database_upgrades_cleanly_and_serves_all_apis(tmp_path):
-    """模拟系统最初版 (c1mplc0001) 存量数据一路升级到 head (c1mplc0010)，并用当前全部 API 实测读写与导出。"""
+    """模拟系统最初版 (c1mplc0001) 存量数据一路升级到 head (c1mplc0012)，并用当前全部 API 实测读写与导出。"""
     database = tmp_path / "initial_v1.db"
     assert migrate(database, "c1mplc0001").returncode == 0
 
@@ -90,6 +90,8 @@ def test_v1_initial_database_upgrades_cleanly_and_serves_all_apis(tmp_path):
     upgraded = migrate(database)
     assert upgraded.returncode == 0, upgraded.stderr
     assert migrate(database).returncode == 0
+    with closing(sqlite3.connect(database)) as connection:
+        assert connection.execute("SELECT version_num FROM alembic_version").fetchone() == ("c1mplc0012",)
 
     # 使用升级后的真实老库挂载 FastAPI 校验全部核心读写与导出接口
     engine = create_async_engine(f"sqlite+aiosqlite:///{database}", future=True)
@@ -126,6 +128,9 @@ def test_v1_initial_database_upgrades_cleanly_and_serves_all_apis(tmp_path):
 
         certs = {item["id"]: item for item in test_client.get("/api/certificates").json()}
         assert len(certs) == 8
+        assert all(item["attachments"] == [] for item in certs.values())
+        assert test_client.get("/api/regulations").json()[0]["attachments"] == []
+        assert test_client.get("/api/annual-reviews").json()[0]["attachments"] == []
         assert all(item["is_placeholder"] is False for item in certs.values())
         assert certs[1]["platform"] == "p1000、M6000、LegacyX"
         assert certs[2]["component_detail"] == "CODE 6"

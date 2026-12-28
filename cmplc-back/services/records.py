@@ -1,17 +1,17 @@
 from datetime import datetime
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, event, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import Session, selectinload
 
-from models.entities import AnnualReviewRecord, Certificate, CertificateLink, CertificateType, Regulation, TirePairing
+from models.entities import AnnualReviewRecord, Certificate, CertificateLink, CertificateType, RecordAttachment, Regulation, TirePairing
 from services.numbers import normalize_certificate_number, similarity_key
 from services.storage import storage
-from services.attachments import require_attachment
+from services.attachments import load_attachments, parse_attachments, require_attachment
 from services.pairings import lock_pairings
 from services.classification import (
-    EAC_TYPE, WHOLE_CATEGORIES, classification_payload, is_whole_certificate, remember_eac_category,
+    EAC_TYPE, WHOLE_CATEGORIES, classification_payload, is_coc_type, is_eac_type, is_whole_certificate, remember_eac_category,
 )
 from services.platforms import ensure_platforms_exist, normalize_platform_value, parse_platform_list
 from services.rops import ROPS_COMPONENT_TYPE, normalize_rops_kind
@@ -73,7 +73,17 @@ def type_dict(item: CertificateType) -> dict:
     }
 
 
-def certificate_dict(item: Certificate) -> dict:
+def _attachment_fields(files: list[RecordAttachment], *, legacy: bool = True) -> dict:
+    fields = {"attachments": [
+        {"id": row.id, "file_path": row.file_path, "file_name": row.file_name} for row in files
+    ]}
+    if legacy:
+        fields["file_path"] = files[0].file_path if files else None
+        fields["file_name"] = files[0].file_name if files else None
+    return fields
+
+
+def certificate_dict(item: Certificate, files: list[RecordAttachment]) -> dict:
     return {
         "id": item.id,
         "name": item.name,
@@ -90,8 +100,7 @@ def certificate_dict(item: Certificate) -> dict:
         "annual_review_anchor_date": item.annual_review_anchor_date,
         "annual_review_interval_months": item.annual_review_interval_months,
         "annual_review_reminder_days": item.annual_review_reminder_days,
-        "file_path": item.file_path,
-        "file_name": item.file_name,
+        **_attachment_fields(files),
         "notes": item.notes,
         "platform": item.platform,
         "manufacturer": item.manufacturer,
@@ -110,14 +119,13 @@ def certificate_dict(item: Certificate) -> dict:
     }
 
 
-def regulation_dict(item: Regulation) -> dict:
+def regulation_dict(item: Regulation, files: list[RecordAttachment]) -> dict:
     return {
         "id": item.id,
         "title": item.title,
         "region": item.region,
         "category": item.category,
-        "file_path": item.file_path,
-        "file_name": item.file_name,
+        **_attachment_fields(files),
         "description": item.description,
         "sort_order": item.sort_order,
         "created_at": stamp(item.created_at),
@@ -126,12 +134,13 @@ def regulation_dict(item: Regulation) -> dict:
     }
 
 
-def review_dict(item: AnnualReviewRecord) -> dict:
+def review_dict(item: AnnualReviewRecord, files: list[RecordAttachment]) -> dict:
     return {
         "id": item.id,
         "certificate_id": item.certificate_id,
         "scheduled_due_date": item.scheduled_due_date,
         "completed_date": item.completed_date,
+        **_attachment_fields(files, legacy=False),
         "notes": item.notes,
         "created_at": stamp(item.created_at),
     }
@@ -145,11 +154,16 @@ class RecordError(Exception):
     pass
 
 
-def is_emark_type(certificate_type: CertificateType | None) -> bool:
-    return bool(certificate_type) and (
-        certificate_type.kind == EMARK_KIND
-        or (not certificate_type.kind and certificate_type.name == EMARK_TYPE)
-    )
+async def placeholder_type(session: AsyncSession, whole: Certificate) -> CertificateType:
+    if not is_coc_type(whole.certificate_type):
+        return whole.certificate_type
+    candidates = await session.scalars(select(CertificateType).order_by(
+        (CertificateType.kind == EMARK_KIND).desc(), CertificateType.id,
+    ))
+    for candidate in candidates:
+        if not is_coc_type(candidate):
+            return candidate
+    raise RecordError("缺少可用于占位证书的非COC证书类型。")
 
 
 def placeholder_certificate_name(number: str, component_type: str | None = None) -> str:
@@ -183,8 +197,8 @@ def validate_certificate(
         if completing_placeholder and not has_text(payload.get("component_type")):
             raise RecordError("补全欧盟emark零部件证书时，零部件类型为必填项。")
         if payload.get("component_type") == "轮胎":
-            if not has_text(payload.get("tire_code")) or not has_text(payload.get("tire_ply_rating")):
-                raise RecordError("新建欧盟emark轮胎证书时，轮胎代号和层级为必填项。")
+            if not has_text(payload.get("tire_code")):
+                raise RecordError("新建欧盟emark轮胎证书时，轮胎代号为必填项。")
         if (
             payload.get("component_type") in {"翻车保护结构(ROPS)", "玻璃"}
             and not has_text(payload.get("component_detail"))
@@ -216,8 +230,6 @@ def apply_certificate(item: Certificate, payload: dict) -> None:
     item.annual_review_anchor_date = payload.get("annual_review_anchor_date")
     item.annual_review_interval_months = payload.get("annual_review_interval_months")
     item.annual_review_reminder_days = payload.get("annual_review_reminder_days")
-    item.file_path = payload.get("file_path")
-    item.file_name = payload.get("file_name")
     item.notes = payload.get("notes")
     item.platform = normalize_platform_value(payload.get("platform"))
     item.manufacturer = payload.get("manufacturer")
@@ -232,31 +244,93 @@ def apply_certificate(item: Certificate, payload: dict) -> None:
     item.model_variant = payload.get("model_variant")
     item.rops_kind = normalize_rops_kind(payload.get("rops_kind"))
     item.tire_code = payload.get("tire_code")
-    item.tire_ply_rating = payload.get("tire_ply_rating")
+    item.tire_ply_rating = payload.get("tire_ply_rating") or None
     if "is_placeholder" in payload:
         item.is_placeholder = bool(payload["is_placeholder"])
     if payload.get("sort_order") is not None:
         item.sort_order = payload["sort_order"]
 
 
-async def file_still_used(session: AsyncSession, key: str | None, *, skip_certificate_id: int | None = None, skip_regulation_id: int | None = None) -> bool:
+async def file_still_used(session: AsyncSession, key: str | None) -> bool:
     if not key:
         return False
-    cert_query = select(func.count()).select_from(Certificate).where(Certificate.file_path == key)
-    if skip_certificate_id is not None:
-        cert_query = cert_query.where(Certificate.id != skip_certificate_id)
-    reg_query = select(func.count()).select_from(Regulation).where(Regulation.file_path == key)
-    if skip_regulation_id is not None:
-        reg_query = reg_query.where(Regulation.id != skip_regulation_id)
-    cert_count = await session.scalar(cert_query)
-    reg_count = await session.scalar(reg_query)
-    return bool(cert_count or reg_count)
+    used = (
+        select(RecordAttachment.id).where(RecordAttachment.file_path == key).exists()
+        | select(Certificate.id).where(Certificate.file_path == key).exists()
+        | select(Regulation.id).where(Regulation.file_path == key).exists()
+    )
+    return bool(await session.scalar(select(used)))
 
 
-async def release_file(session: AsyncSession, key: str | None, **skip) -> None:
+@event.listens_for(Session, "after_commit")
+def _delete_released_files(session: Session) -> None:
+    if not session.in_nested_transaction():
+        for key in session.info.pop("released_files", ()):
+            storage.delete(key)
+
+
+@event.listens_for(Session, "after_rollback")
+def _discard_released_files(session: Session) -> None:
+    if not session.in_nested_transaction():
+        session.info.pop("released_files", None)
+
+
+async def release_file(session: AsyncSession, key: str) -> None:
+    # A later failure in the same batch must leave the original files intact.
     await require_attachment(session, key)
-    if key and not await file_still_used(session, key, **skip):
-        storage.delete(key)
+    session.info.setdefault("released_files", set()).add(key)
+
+
+async def _release_unused(session: AsyncSession, keys: set[str]) -> None:
+    for key in keys:
+        if not await file_still_used(session, key):
+            await release_file(session, key)
+
+
+async def sync_attachments(
+    session: AsyncSession, kind: str, item: Certificate | Regulation | AnnualReviewRecord,
+    files: list[tuple[str, str]] | None, *, creating: bool = False,
+) -> None:
+    if files is None:
+        return
+    for path, name in files:
+        try:
+            await require_attachment(session, path)
+        except ValueError as error:
+            raise ValueError(f"附件 {name}：{error}") from error
+    rows = [] if creating else (await load_attachments(session, kind, [item]))[item.id]
+    by_path = {row.file_path: row for row in rows}
+    old_keys = set(by_path)
+    if isinstance(item, (Certificate, Regulation)):
+        if item.file_path:
+            old_keys.add(item.file_path)
+        item.file_path, item.file_name = files[0] if files else (None, None)
+    # Keep attachment IDs stable across renames and reordering.
+    for order, (path, name) in enumerate(files):
+        row = by_path.pop(path, None) or RecordAttachment(entity_type=kind, entity_id=item.id, file_path=path)
+        row.file_name = name
+        row.sort_order = order
+        session.add(row)
+        session.info.get("released_files", set()).discard(path)
+    for row in by_path.values():
+        if row.id is not None:
+            await session.delete(row)
+    await session.flush()
+    await _release_unused(session, old_keys.difference(path for path, _ in files))
+
+
+async def _delete_record(session: AsyncSession, kind: str, item: Certificate | Regulation | AnnualReviewRecord) -> None:
+    owned = (RecordAttachment.entity_type == kind) & (RecordAttachment.entity_id == item.id)
+    if isinstance(item, Certificate):
+        review_ids = select(AnnualReviewRecord.id).where(AnnualReviewRecord.certificate_id == item.id)
+        owned |= (RecordAttachment.entity_type == "annual_review") & RecordAttachment.entity_id.in_(review_ids)
+    keys = set(await session.scalars(select(RecordAttachment.file_path).where(owned)))
+    if isinstance(item, (Certificate, Regulation)) and item.file_path:
+        keys.add(item.file_path)
+    await session.execute(delete(RecordAttachment).where(owned))
+    await session.delete(item)
+    await session.flush()
+    await _release_unused(session, keys)
 
 
 async def list_types(session: AsyncSession) -> list[CertificateType]:
@@ -409,8 +483,7 @@ async def save_certificate(session: AsyncSession, payload: dict, item: Certifica
     elif item is None and "is_placeholder" not in payload:
         payload["is_placeholder"] = False
     validate_certificate(payload, certificate_type, item is None, completing_placeholder=completing_placeholder)
-    await require_attachment(session, payload.get("file_path"))
-    previous_file = item.file_path if item else None
+    files = parse_attachments(payload)
     previous_whole = is_whole_certificate(item) if item else None
     target = item or Certificate()
     if item is None:
@@ -427,40 +500,32 @@ async def save_certificate(session: AsyncSession, payload: dict, item: Certifica
     if previous_whole is not None and previous_whole != is_whole_certificate(target):
         invalid_direction = CertificateLink.component_certificate_id if is_whole_certificate(target) else CertificateLink.whole_certificate_id
         await session.execute(delete(CertificateLink).where(invalid_direction == target.id))
-    if previous_file and previous_file != target.file_path:
-        await release_file(session, previous_file, skip_certificate_id=target.id)
+    await sync_attachments(session, "certificate", target, files, creating=item is None)
     return target
 
 
 async def delete_certificate(session: AsyncSession, certificate_id: int) -> None:
     item = await get_certificate(session, certificate_id)
-    file_path = item.file_path
-    await session.delete(item)
-    await session.flush()
-    await release_file(session, file_path)
+    await _delete_record(session, "certificate", item)
 
 
 async def save_regulation(session: AsyncSession, payload: dict, item: Regulation | None = None, *, operator: dict | None = None) -> Regulation:
     title = (payload.get("title") or "").strip()
     if not title:
         raise RecordError("请填写法规标题")
-    await require_attachment(session, payload.get("file_path"))
-    previous_file = item.file_path if item else None
+    files = parse_attachments(payload)
     target = item or Regulation()
     if item is None:
         apply_creator(target, operator)
     target.title = title
     target.region = payload["region"]
     target.category = payload["category"]
-    target.file_path = payload.get("file_path")
-    target.file_name = payload.get("file_name")
     target.description = payload.get("description")
     if payload.get("sort_order") is not None:
         target.sort_order = payload["sort_order"]
     session.add(target)
     await session.flush()
-    if previous_file and previous_file != target.file_path:
-        await release_file(session, previous_file, skip_regulation_id=target.id)
+    await sync_attachments(session, "regulation", target, files, creating=item is None)
     return target
 
 
@@ -468,10 +533,7 @@ async def delete_regulation(session: AsyncSession, regulation_id: int) -> None:
     item = await session.get(Regulation, regulation_id)
     if item is None:
         raise RecordError("法规不存在。")
-    file_path = item.file_path
-    await session.delete(item)
-    await session.flush()
-    await release_file(session, file_path)
+    await _delete_record(session, "regulation", item)
 
 
 def validate_link_categories(whole: Certificate, component: Certificate) -> None:
@@ -494,8 +556,7 @@ async def replace_child_links(
     linked_existing: list[dict] = []
     pending_items = [item for item in (placeholder_components or []) if has_text(item.get("number"))]
     if pending_items:
-        if not is_emark_type(whole.certificate_type):
-            raise RecordError("仅欧盟emark整机证书支持按编号自动创建占位证书。")
+        resolved_type = await placeholder_type(session, whole)
         seen_normalized: set[str] = set()
         for entry in pending_items:
             raw_number = str(entry.get("number") or "").strip()
@@ -523,8 +584,9 @@ async def replace_child_links(
                 name=placeholder_certificate_name(raw_number, component_type),
                 number=raw_number,
                 normalized_number=normalized,
-                type_id=whole.type_id,
+                type_id=resolved_type.id,
                 category="零部件证书",
+                certificate_role="component" if is_eac_type(resolved_type) else None,
                 business_type=whole.business_type,
                 platform=whole.platform,
                 component_type=component_type,
@@ -538,7 +600,7 @@ async def replace_child_links(
             try:
                 async with session.begin_nested():
                     session.add(placeholder)
-                    placeholder.certificate_type = whole.certificate_type
+                    placeholder.certificate_type = resolved_type
                     await session.flush()
             except IntegrityError:
                 winner = await session.scalar(
@@ -599,6 +661,7 @@ async def set_tire_pairing(session: AsyncSession, tire_id: int, paired_id: int |
 
 async def save_review(session: AsyncSession, payload: dict, item: AnnualReviewRecord | None = None) -> AnnualReviewRecord:
     await get_certificate(session, int(payload["certificate_id"]))
+    files = parse_attachments(payload, legacy=False)
     target = item or AnnualReviewRecord()
     target.certificate_id = int(payload["certificate_id"])
     target.scheduled_due_date = payload["scheduled_due_date"]
@@ -614,6 +677,7 @@ async def save_review(session: AsyncSession, payload: dict, item: AnnualReviewRe
         raise RecordError("该应审日期已有年审记录。")
     session.add(target)
     await session.flush()
+    await sync_attachments(session, "annual_review", target, files, creating=item is None)
     return target
 
 
@@ -621,7 +685,7 @@ async def delete_review(session: AsyncSession, review_id: int) -> None:
     item = await session.get(AnnualReviewRecord, review_id)
     if item is None:
         raise RecordError("年审记录不存在。")
-    await session.delete(item)
+    await _delete_record(session, "annual_review", item)
 
 
 async def update_order(session: AsyncSession, model, ids: list[int]) -> None:

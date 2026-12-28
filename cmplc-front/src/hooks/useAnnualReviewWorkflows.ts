@@ -1,15 +1,23 @@
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { api } from "../api";
 import type { AnnualReviewStatus } from "../domain/annualReview";
 import type { AnnualReviewRecord, Certificate } from "../types";
 import type { ConfirmDialogState } from "../components/ConfirmDialog";
 import type { ToastKind } from "../components/ToastViewport";
 import { formatLocalDate } from "../utils/date";
+import {
+  formatApiError,
+  hasBlockingAttachments,
+  toAttachmentDrafts,
+  toSavedAttachments,
+  type AttachmentDraftItem,
+} from "../utils/attachments";
 
 export type AnnualReviewDraft = {
   scheduled_due_date: string;
   completed_date: string;
   notes: string;
+  attachments: AttachmentDraftItem[];
 };
 
 type Options = {
@@ -24,7 +32,14 @@ const localToday = () => formatLocalDate(new Date());
 export function useAnnualReviewWorkflows({ fetchData, notify, setConfirmDialog, setConfirmBusy }: Options) {
   const [certificate, setCertificate] = useState<Certificate | null>(null);
   const [editingRecord, setEditingRecord] = useState<AnnualReviewRecord | null>(null);
-  const [draft, setDraft] = useState<AnnualReviewDraft>({ scheduled_due_date: "", completed_date: "", notes: "" });
+  const [saving, setSaving] = useState(false);
+  const saveLock = useRef(false);
+  const [draft, setDraft] = useState<AnnualReviewDraft>({
+    scheduled_due_date: "",
+    completed_date: "",
+    notes: "",
+    attachments: [],
+  });
 
   const close = () => {
     setCertificate(null);
@@ -34,7 +49,12 @@ export function useAnnualReviewWorkflows({ fetchData, notify, setConfirmDialog, 
   const openNew = (target: Certificate, status: AnnualReviewStatus) => {
     setCertificate(target);
     setEditingRecord(null);
-    setDraft({ scheduled_due_date: status.nextDueDate || "", completed_date: localToday(), notes: "" });
+    setDraft({
+      scheduled_due_date: status.nextDueDate || "",
+      completed_date: localToday(),
+      notes: "",
+      attachments: [],
+    });
   };
 
   const openEdit = (target: Certificate, record: AnnualReviewRecord) => {
@@ -44,12 +64,19 @@ export function useAnnualReviewWorkflows({ fetchData, notify, setConfirmDialog, 
       scheduled_due_date: record.scheduled_due_date,
       completed_date: record.completed_date,
       notes: record.notes || "",
+      attachments: toAttachmentDrafts(record),
     });
   };
 
   const save = async (event: FormEvent) => {
     event.preventDefault();
-    if (!certificate?.id) return;
+    if (!certificate?.id || saveLock.current) return;
+    if (hasBlockingAttachments(draft.attachments)) {
+      notify("warning", "请等待附件上传完成", "存在正在上传或上传失败的附件，请处理后再保存。");
+      return;
+    }
+    saveLock.current = true;
+    setSaving(true);
     try {
       const record: AnnualReviewRecord = {
         id: editingRecord?.id,
@@ -57,6 +84,7 @@ export function useAnnualReviewWorkflows({ fetchData, notify, setConfirmDialog, 
         scheduled_due_date: draft.scheduled_due_date,
         completed_date: draft.completed_date,
         notes: draft.notes.trim() || null,
+        attachments: toSavedAttachments(draft.attachments),
       };
       if (editingRecord) await api.updateAnnualReviewRecord(record);
       else await api.addAnnualReviewRecord(record);
@@ -64,7 +92,10 @@ export function useAnnualReviewWorkflows({ fetchData, notify, setConfirmDialog, 
       notify("success", editingRecord ? "年审记录已更新" : "年审完成已登记");
       close();
     } catch (error) {
-      notify("error", "年审记录保存失败", String(error));
+      notify("error", "年审记录保存失败", formatApiError(error));
+    } finally {
+      saveLock.current = false;
+      setSaving(false);
     }
   };
 
@@ -83,7 +114,7 @@ export function useAnnualReviewWorkflows({ fetchData, notify, setConfirmDialog, 
           notify("success", "年审记录已删除");
           setConfirmDialog(null);
         } catch (error) {
-          notify("error", "年审记录删除失败", String(error));
+          notify("error", "年审记录删除失败", formatApiError(error));
         } finally {
           setConfirmBusy(false);
         }
@@ -91,5 +122,5 @@ export function useAnnualReviewWorkflows({ fetchData, notify, setConfirmDialog, 
     });
   };
 
-  return { certificate, editingRecord, draft, setDraft, openNew, openEdit, close, save, requestDelete };
+  return { certificate, editingRecord, saving, draft, setDraft, openNew, openEdit, close, save, requestDelete };
 }

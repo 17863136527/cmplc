@@ -34,6 +34,7 @@ import { useActionFeedback } from "./hooks/useActionFeedback";
 import { useAnnualReviewWorkflows } from "./hooks/useAnnualReviewWorkflows";
 import { usePlatformManagement } from "./hooks/usePlatformManagement";
 import { DEFAULT_PAGE_SIZE } from "./utils/pagination";
+import { normalizeRecordAttachments } from "./utils/attachments";
 import "./App.css";
 
 export default function App() {
@@ -228,22 +229,42 @@ export default function App() {
     setRegulationPage,
   });
 
-  const openFilePreview = (filePath: string) => {
-    const owner = certificates.find((item) => item.file_path === filePath)
-      || regulations.find((item) => item.file_path === filePath);
-    setPreviewFile({ filePath, fileName: owner?.file_name ?? null });
+  const annualReviewWorkflow = useAnnualReviewWorkflows({
+    fetchData,
+    notify,
+    setConfirmDialog,
+    setConfirmBusy,
+  });
+
+  const openFilePreview = (filePath: string, fileName?: string | null) => {
+    let resolvedName = fileName ?? null;
+    if (!resolvedName) {
+      for (const record of [...certificates, ...regulations, ...annualReviewRecords]) {
+        const matched = normalizeRecordAttachments(record).find((item) => item.file_path === filePath);
+        if (matched) {
+          resolvedName = matched.file_name;
+          break;
+        }
+      }
+    }
+    setPreviewFile({ filePath, fileName: resolvedName });
   };
 
   const {
-    isDraggingCert, isDraggingReg, handleOpenFile,
-    handleSelectFileForCert, handleSelectFileForReg,
-    handleDragOverCert, handleDragLeaveCert, handleDropCert,
-    handleDragOverReg, handleDragLeaveReg, handleDropReg,
+    handleOpenFile,
+    handleAddFilesForCert,
+    handleRetryFileForCert,
+    handleRemoveFileForCert,
+    handleAddFilesForReg,
+    handleRetryFileForReg,
+    handleRemoveFileForReg,
+    handleAddFilesForReview,
+    handleRetryFileForReview,
+    handleRemoveFileForReview,
   } = useAttachmentInput({
-    showCertificateForm: showAddCert,
-    showRegulationForm: showAddReg,
     setCertificateForm: setCertForm,
     setRegulationForm: setRegForm,
+    setAnnualReviewDraft: annualReviewWorkflow.setDraft,
     onOpenFile: openFilePreview,
     notify,
   });
@@ -300,13 +321,6 @@ export default function App() {
     fetchData,
     refreshCertificateNumberConflicts,
     notify,
-  });
-
-  const annualReviewWorkflow = useAnnualReviewWorkflows({
-    fetchData,
-    notify,
-    setConfirmDialog,
-    setConfirmBusy,
   });
 
   const resetCertificateFilters = () => {
@@ -538,15 +552,14 @@ export default function App() {
           wholeOptions={wholeCertificateOptions}
           allCertificates={certificates}
           pairableTireOptions={pairableTireOptions}
-          isDragging={isDraggingCert}
           onSubmit={handleSaveCertificate}
           onClose={() => setShowAddCert(false)}
           onFormChange={setCertForm}
           onTypeChange={handleTypeChange}
-          onSelectFile={handleSelectFileForCert}
-          onDragOver={handleDragOverCert}
-          onDragLeave={handleDragLeaveCert}
-          onDrop={handleDropCert}
+          onAddFiles={handleAddFilesForCert}
+          onRetryFile={handleRetryFileForCert}
+          onRemoveFile={handleRemoveFileForCert}
+          onPreviewFile={(filePath, fileName) => handleOpenFile(filePath, fileName)}
         />
       )}
 
@@ -556,14 +569,13 @@ export default function App() {
           isEditing={Boolean(editingReg)}
           form={regForm}
           categories={regCategoriesList}
-          isDragging={isDraggingReg}
           onSubmit={handleSaveRegulation}
           onClose={() => setShowAddReg(false)}
           onFormChange={setRegForm}
-          onSelectFile={handleSelectFileForReg}
-          onDragOver={handleDragOverReg}
-          onDragLeave={handleDragLeaveReg}
-          onDrop={handleDropReg}
+          onAddFiles={handleAddFilesForReg}
+          onRetryFile={handleRetryFileForReg}
+          onRemoveFile={handleRemoveFileForReg}
+          onPreviewFile={(filePath, fileName) => handleOpenFile(filePath, fileName)}
         />
       )}
 
@@ -580,7 +592,7 @@ export default function App() {
       {viewingReg && (
         <RegulationDetailModal
           regulation={viewingReg}
-          onSaveAttachment={() => handleSaveAttachment("regulation", viewingReg.id!)}
+          onSaveAttachment={(attachment) => handleSaveAttachment("regulation", viewingReg.id!, attachment)}
           onClose={() => setViewingReg(null)}
           onEdit={(regulation) => { setViewingReg(null); handleEditRegulation(regulation); }}
           onOpenFile={handleOpenFile}
@@ -590,7 +602,8 @@ export default function App() {
       {viewingCert && processedCertificates.find((item) => item.id === viewingCert.id) && (
         <CertificateDetailModal
           certificate={viewingCert}
-          onSaveAttachment={() => handleSaveAttachment("certificate", viewingCert.id!)}
+          onSaveAttachment={(attachment) => handleSaveAttachment("certificate", viewingCert.id!, attachment)}
+          onSaveAnnualReviewAttachment={(reviewId, attachment) => handleSaveAttachment("annual_review", reviewId, attachment)}
           onExportBundle={handleExportCertificateBundle}
           exportingBundle={exportingBundle}
           annualReviewStatus={processedCertificates.find((item) => item.id === viewingCert.id)!.annualReviewStatus}
@@ -611,10 +624,15 @@ export default function App() {
       )}
       {annualReviewWorkflow.certificate && (
         <AnnualReviewModal
+          saving={annualReviewWorkflow.saving}
           certificate={annualReviewWorkflow.certificate}
           isEditing={Boolean(annualReviewWorkflow.editingRecord)}
           draft={annualReviewWorkflow.draft}
           onDraftChange={annualReviewWorkflow.setDraft}
+          onAddFiles={handleAddFilesForReview}
+          onRetryFile={handleRetryFileForReview}
+          onRemoveFile={handleRemoveFileForReview}
+          onPreviewFile={(filePath, fileName) => handleOpenFile(filePath, fileName)}
           onSubmit={annualReviewWorkflow.save}
           onClose={annualReviewWorkflow.close}
         />

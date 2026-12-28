@@ -1,5 +1,6 @@
 import { AUTH_COOKIE_NAME, clearAuthCookie, getCookieToken, isDevLoginEnabled } from "./devLogin";
 import type {
+  AttachmentRecordKind,
   Certificate,
   CertificateBundleExportReport,
   CertificateBundleExportMode,
@@ -15,6 +16,7 @@ import type {
   PlaceholderComponentInput,
   PlatformItem,
   PlatformType,
+  RecordAttachment,
   Regulation,
   TirePairing,
 } from "./types";
@@ -55,11 +57,13 @@ export function redirectToLogin() {
 async function parseError(response: Response) {
   try {
     const body = await response.json();
-    if (typeof body?.detail === "string") return body.detail;
+    if (typeof body?.detail === "string" && body.detail.trim()) return body.detail;
+    if (typeof body?.msg === "string" && body.msg.trim()) return body.msg;
+    if (typeof body?.message === "string" && body.message.trim()) return body.message;
   } catch {
-    return response.statusText;
+    return response.statusText || `HTTP ${response.status}`;
   }
-  return response.statusText;
+  return response.statusText || `HTTP ${response.status}`;
 }
 
 function applyAuth(headers: Headers) {
@@ -131,8 +135,15 @@ export const api = {
   addPlatform: (name: string, platformType: PlatformType) =>
     request<PlatformItem>("/platforms", { method: "POST", body: JSON.stringify({ name, platform_type: platformType }) }),
   deletePlatform: (id: number) => request<void>(`/platforms/${id}`, { method: "DELETE" }),
-  saveAttachment: async (recordKind: "certificate" | "regulation", recordId: number) => {
-    const result = await download(`/attachments/record?kind=${recordKind}&record_id=${recordId}`);
+  saveAttachment: async (
+    recordKind: AttachmentRecordKind,
+    recordId: number,
+    options?: { attachmentId?: number; filePath?: string },
+  ) => {
+    const params = new URLSearchParams({ kind: recordKind, record_id: String(recordId) });
+    if (typeof options?.attachmentId === "number") params.set("attachment_id", String(options.attachmentId));
+    if (options?.filePath) params.set("file_path", options.filePath);
+    const result = await download(`/attachments/record?${params.toString()}`);
     return result.filename;
   },
   exportCertificateBundle: async (certificateId: number, mode: CertificateBundleExportMode = "files") => {
@@ -187,6 +198,24 @@ export const api = {
   getCertificateLinks: () => request<CertificateLink[]>("/certificate-links"),
   getTirePairings: () => request<TirePairing[]>("/tire-pairings"),
   getRegulations: () => request<Regulation[]>("/regulations"),
+  uploadAttachment: async (file: File): Promise<RecordAttachment> => {
+    const form = new FormData();
+    form.append("file", file);
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 120_000);
+    try {
+      const result = await request<{ file_path: string; file_name?: string | null }>(
+        "/attachments",
+        { method: "POST", body: form, signal: controller.signal },
+      );
+      return {
+        file_path: result.file_path,
+        file_name: result.file_name || file.name,
+      };
+    } finally {
+      window.clearTimeout(timer);
+    }
+  },
   copyFileToAttachments: async (srcPath: string) => {
     const file = pendingFiles.get(srcPath);
     if (!file) throw new Error("请重新选择附件");

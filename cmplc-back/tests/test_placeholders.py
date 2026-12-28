@@ -3,6 +3,8 @@ import io
 import json
 import zipfile
 
+import pytest
+
 
 def rows_of(raw: bytes) -> list[dict[str, str]]:
     assert raw.startswith(b"\xef\xbb\xbf")
@@ -57,28 +59,86 @@ def test_emark_whole_links_auto_create_placeholders_and_link_existing(client, cr
     assert match["parent_whole_names"] == ["P7000 整机"]
 
 
-def test_non_emark_whole_and_whole_number_target_rejected(client, create_certificate):
+@pytest.mark.parametrize("name, category, role, expected_kind, expected_role", [
+    ("欧洲CE认证", "整车认证", None, "", None),
+    ("俄罗斯CU认证", "自定义整机", "whole", "eac", "component"),
+    ("整机COC文件", "", None, "emark", None),
+])
+def test_whole_creates_and_completes_linked_part(client, create_certificate, name, category, role, expected_kind, expected_role):
     types = client.get("/api/certificate-types").json()
-    ce = next(item for item in types if item["name"] == "欧洲CE认证")
-    ce_whole = client.post(
-        "/api/certificates",
-        json={
-            "name": "CE 整车",
-            "number": "CE-W-01",
-            "type_id": ce["id"],
-            "category": "整车认证",
-            "business_type": "拖拉机",
-            "issue_date": "2025-01-01",
-            "expiry_date": None,
-            "annual_review_policy": "inherit",
-        },
-    ).json()
-    denied = client.put(
-        f"/api/certificates/{ce_whole}/links",
-        json={"component_certificate_ids": [], "placeholder_components": [{"number": "NEW-CE-PART"}]},
-    )
-    assert denied.status_code == 400
+    parent_type = next(item for item in types if item["name"] == name)
+    whole = create_certificate("WHOLE", category, type_id=parent_type["id"], certificate_role=role,
+                               platform="P1000", business_type="收获机")
+    response = client.put(f"/api/certificates/{whole}/links", json={
+        "placeholder_components": [{"number": "NEW-PART", "component_type": " 座椅 "}],
+    })
+    assert response.status_code == 200, response.text
+    part_id = response.json()["created_placeholders"][0]["id"]
+    part = next(item for item in client.get("/api/certificates").json() if item["id"] == part_id)
+    assert part["is_placeholder"] and part["category"] == "零部件证书"
+    assert part["type_kind"] == expected_kind
+    if parent_type["kind"] != "coc":
+        assert part["type_id"] == parent_type["id"]
+    assert part["certificate_role"] == expected_role
+    assert part["component_type"] == "座椅"
+    assert (part["platform"], part["business_type"]) == ("P1000", "收获机")
+    assert part["issue_date"] is None and part["expiry_date"] is None
+    assert part["annual_review_policy"] == "inherit"
+    part.update(name="正式座椅", is_placeholder=False)
+    response = client.put(f"/api/certificates/{part_id}", json=part)
+    assert response.status_code == 200, response.text
+    updated = next(item for item in client.get("/api/certificates").json() if item["id"] == part_id)
+    assert not updated["is_placeholder"]
+    assert client.get("/api/certificate-links").json() == [
+        {"whole_certificate_id": whole, "component_certificate_id": part_id}
+    ]
 
+
+@pytest.mark.parametrize("only_coc", [True, False])
+def test_coc_fallback_without_emark(client, create_certificate, only_coc):
+    types = client.get("/api/certificate-types").json()
+    coc = next(item for item in types if item["kind"] == "coc")
+    whole = create_certificate("COC", "", type_id=coc["id"])
+    for item in types:
+        if item["kind"] == "emark" or (only_coc and item["kind"] != "coc"):
+            assert client.delete(f"/api/certificate-types/{item['id']}").status_code == 200
+    response = client.put(f"/api/certificates/{whole}/links", json={"placeholder_components": [{"number": "PART"}]})
+    if only_coc:
+        assert response.status_code == 400
+        assert response.json()["detail"] == "缺少可用于占位证书的非COC证书类型。"
+    else:
+        assert response.status_code == 200, response.text
+        part = next(item for item in client.get("/api/certificates").json() if item["number"] == "PART")
+        assert (part["type_kind"], part["certificate_role"]) == ("eac", "component")
+
+
+@pytest.mark.parametrize("rating", [None, ""])
+def test_emark_tire_rating_optional(client, create_certificate, rating):
+    create_certificate("TIRE", tire_code="35580D20", tire_ply_rating=rating)
+    tire = client.get("/api/certificates").json()[0]
+    assert tire["tire_ply_rating"] is None
+    tire.pop("tire_code")
+    tire["number"] = "NO-CODE"
+    response = client.post("/api/certificates", json=tire)
+    assert response.status_code == 400
+    assert response.json()["detail"] == "新建欧盟emark轮胎证书时，轮胎代号为必填项。"
+
+
+def test_complete_tire_placeholder_without_rating(client, create_certificate):
+    whole = create_certificate("WHOLE", "整机证书")
+    response = client.put(f"/api/certificates/{whole}/links", json={
+        "placeholder_components": [{"number": "TIRE", "component_type": "轮胎"}],
+    })
+    part_id = response.json()["created_placeholders"][0]["id"]
+    part = next(item for item in client.get("/api/certificates").json() if item["id"] == part_id)
+    part.update(is_placeholder=False, tire_ply_rating="", tire_code="35580D20")
+    response = client.put(f"/api/certificates/{part_id}", json=part)
+    assert response.status_code == 200, response.text
+    updated = next(item for item in client.get("/api/certificates").json() if item["id"] == part_id)
+    assert not updated["is_placeholder"] and updated["tire_ply_rating"] is None
+
+
+def test_whole_number_target_rejected(client, create_certificate):
     emark_whole = create_certificate("W-EMARK-02", "整机证书")
     another_whole = create_certificate("W-EMARK-03", "整机证书")
     bad_target = client.put(
@@ -227,5 +287,6 @@ def test_share_package_import_upgrades_local_placeholder_and_preserves_links(cli
     assert upgraded["name"] == "正式驾驶员座椅证书"
     assert upgraded["manufacturer"] == "座椅大厂"
     assert upgraded["file_name"] == "seat.pdf"
+    assert upgraded["attachments"][0]["file_path"] == upgraded["file_path"]
     links = client.get("/api/certificate-links").json()
     assert any(link["whole_certificate_id"] == whole and link["component_certificate_id"] == placeholder["id"] for link in links)

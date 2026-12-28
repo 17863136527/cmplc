@@ -1,82 +1,140 @@
-import { useState, type Dispatch, type DragEvent, type SetStateAction } from "react";
-import { stagePendingFile } from "../api";
+import { useCallback, useRef, type Dispatch, type SetStateAction } from "react";
+import { api } from "../api";
 import type { CertificateFormState } from "../domain/certificateForm";
 import type { RegulationFormState } from "../components/RegulationFormModal";
+import type { AnnualReviewDraft } from "./useAnnualReviewWorkflows";
 import type { ToastKind } from "../components/ToastViewport";
+import { createDraftUid, formatApiError, type AttachmentDraftItem } from "../utils/attachments";
 
 type Notify = (kind: ToastKind, title: string, detail?: string, duration?: number) => void;
-type AttachmentTarget = "certificate" | "regulation";
+type AttachmentTarget = "certificate" | "regulation" | "annual_review";
 
 type AttachmentInputOptions = {
-  showCertificateForm: boolean;
-  showRegulationForm: boolean;
   setCertificateForm: Dispatch<SetStateAction<CertificateFormState>>;
   setRegulationForm: Dispatch<SetStateAction<RegulationFormState>>;
-  onOpenFile: (filePath: string) => void;
+  setAnnualReviewDraft: Dispatch<SetStateAction<AnnualReviewDraft>>;
+  onOpenFile: (filePath: string, fileName?: string | null) => void;
   notify: Notify;
 };
 
 export function useAttachmentInput({
   setCertificateForm,
   setRegulationForm,
+  setAnnualReviewDraft,
   onOpenFile,
   notify,
 }: AttachmentInputOptions) {
-  const [isDraggingCert, setIsDraggingCert] = useState(false);
-  const [isDraggingReg, setIsDraggingReg] = useState(false);
+  const retryFilesRef = useRef(new Map<string, File>());
 
-  const applyFile = (target: AttachmentTarget, file: File) => {
-    const update = { temp_src_path: stagePendingFile(file), file_name: file.name };
+  const updateList = useCallback((
+    target: AttachmentTarget,
+    updater: (items: AttachmentDraftItem[]) => AttachmentDraftItem[],
+  ) => {
     if (target === "certificate") {
-      setCertificateForm((current) => ({ ...current, ...update }));
-      setIsDraggingCert(false);
+      setCertificateForm((current) => {
+        const next = updater(current.attachments);
+        const primary = next.find((item) => item.status === "done" && item.file_path);
+        return {
+          ...current,
+          attachments: next,
+          file_path: primary?.file_path ?? null,
+          file_name: primary?.file_name ?? null,
+        };
+      });
       return;
     }
-    setRegulationForm((current) => ({ ...current, ...update }));
-    setIsDraggingReg(false);
-  };
+    if (target === "regulation") {
+      setRegulationForm((current) => {
+        const next = updater(current.attachments);
+        const primary = next.find((item) => item.status === "done" && item.file_path);
+        return {
+          ...current,
+          attachments: next,
+          file_path: primary?.file_path ?? null,
+          file_name: primary?.file_name ?? null,
+        };
+      });
+      return;
+    }
+    setAnnualReviewDraft((current) => ({
+      ...current,
+      attachments: updater(current.attachments),
+    }));
+  }, [setAnnualReviewDraft, setCertificateForm, setRegulationForm]);
 
-  const selectFile = (target: AttachmentTarget) => {
-    const input = document.createElement("input");
-    input.type = "file";
-    input.onchange = () => {
-      const file = input.files?.[0];
-      if (file) applyFile(target, file);
-    };
-    input.click();
-  };
+  const uploadSingle = useCallback(async (target: AttachmentTarget, uid: string, file: File) => {
+    try {
+      const uploaded = await api.uploadAttachment(file);
+      retryFilesRef.current.delete(uid);
+      updateList(target, (items) => items.map((item) => (
+        item.uid === uid
+          ? {
+            ...item,
+            file_path: uploaded.file_path,
+            file_name: uploaded.file_name || file.name,
+            status: "done",
+            error: undefined,
+            file: undefined,
+          }
+          : item
+      )));
+      notify("success", "附件已上传", uploaded.file_name || file.name, 2600);
+    } catch (error) {
+      const detail = formatApiError(error);
+      retryFilesRef.current.set(uid, file);
+      updateList(target, (items) => items.map((item) => (
+        item.uid === uid
+          ? { ...item, status: "error", error: detail, file }
+          : item
+      )));
+      notify("error", `附件上传失败：${file.name}`, detail, 7000);
+    }
+  }, [notify, updateList]);
 
-  const handleDrop = (target: AttachmentTarget, event: DragEvent) => {
-    event.preventDefault();
-    if (target === "certificate") setIsDraggingCert(false);
-    else setIsDraggingReg(false);
-    const file = event.dataTransfer.files?.[0];
+  const addFiles = useCallback((target: AttachmentTarget, files: File[]) => {
+    if (!files.length) return;
+    const drafts = files.map((file) => ({
+      uid: createDraftUid(),
+      file_path: null,
+      file_name: file.name,
+      status: "uploading" as const,
+      file,
+    }));
+    updateList(target, (items) => [...items, ...drafts]);
+    for (const draft of drafts) {
+      void uploadSingle(target, draft.uid, draft.file);
+    }
+  }, [updateList, uploadSingle]);
+
+  const retryFile = useCallback((target: AttachmentTarget, uid: string) => {
+    const file = retryFilesRef.current.get(uid);
     if (!file) {
-      notify("warning", "无法读取拖拽文件", "请改用文件选择按钮添加附件。");
+      notify("warning", "无法重试上传", "请重新选择该附件。");
       return;
     }
-    applyFile(target, file);
-  };
+    updateList(target, (items) => items.map((item) => (
+      item.uid === uid ? { ...item, status: "uploading", error: undefined } : item
+    )));
+    void uploadSingle(target, uid, file);
+  }, [notify, updateList, uploadSingle]);
+
+  const removeFile = useCallback((target: AttachmentTarget, uid: string) => {
+    retryFilesRef.current.delete(uid);
+    updateList(target, (items) => items.filter((item) => item.uid !== uid));
+  }, [updateList]);
 
   return {
-    isDraggingCert,
-    isDraggingReg,
-    handleOpenFile: (filePath: string | null) => {
-      if (filePath) onOpenFile(filePath);
+    handleOpenFile: (filePath: string | null, fileName?: string | null) => {
+      if (filePath) onOpenFile(filePath, fileName);
     },
-    handleSelectFileForCert: () => selectFile("certificate"),
-    handleSelectFileForReg: () => selectFile("regulation"),
-    handleDragOverCert: (event: DragEvent) => {
-      event.preventDefault();
-      setIsDraggingCert(true);
-    },
-    handleDragLeaveCert: () => setIsDraggingCert(false),
-    handleDropCert: (event: DragEvent) => handleDrop("certificate", event),
-    handleDragOverReg: (event: DragEvent) => {
-      event.preventDefault();
-      setIsDraggingReg(true);
-    },
-    handleDragLeaveReg: () => setIsDraggingReg(false),
-    handleDropReg: (event: DragEvent) => handleDrop("regulation", event),
+    handleAddFilesForCert: (files: File[]) => addFiles("certificate", files),
+    handleRetryFileForCert: (uid: string) => retryFile("certificate", uid),
+    handleRemoveFileForCert: (uid: string) => removeFile("certificate", uid),
+    handleAddFilesForReg: (files: File[]) => addFiles("regulation", files),
+    handleRetryFileForReg: (uid: string) => retryFile("regulation", uid),
+    handleRemoveFileForReg: (uid: string) => removeFile("regulation", uid),
+    handleAddFilesForReview: (files: File[]) => addFiles("annual_review", files),
+    handleRetryFileForReview: (uid: string) => retryFile("annual_review", uid),
+    handleRemoveFileForReview: (uid: string) => removeFile("annual_review", uid),
   };
 }

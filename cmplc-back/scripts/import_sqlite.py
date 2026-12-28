@@ -25,6 +25,7 @@ from models.entities import (  # noqa: E402
     Certificate,
     CertificateLink,
     CertificateType,
+    RecordAttachment,
     Regulation,
 )
 from services.numbers import normalize_certificate_number  # noqa: E402
@@ -115,10 +116,19 @@ def import_database(source: sqlite3.Connection, session: Session, attachments: P
             raise ValueError("旧库附件路径超出指定附件目录。")
         if not local.is_file():
             print(f"缺附件: {file_path}")
-            return None, file_name
+            return None, None
         key = storage.put(file_name or local.name, local.read_bytes())
         register_attachment_sync(session, key)
         return key, file_name or local.name
+
+    def add_record(kind: str, item: Certificate | Regulation) -> None:
+        session.add(item)
+        session.flush()
+        if item.file_path:
+            session.add(RecordAttachment(
+                entity_type=kind, entity_id=item.id, file_path=item.file_path,
+                file_name=item.file_name, sort_order=0,
+            ))
 
     if session.scalar(select(CertificateType.id).limit(1)) is None:
         for name, kind, months, days in DEFAULT_TYPES:
@@ -209,8 +219,7 @@ def import_database(source: sqlite3.Connection, session: Session, attachments: P
             is_placeholder=bool(row["is_placeholder"]) if "is_placeholder" in keys else False,
             sort_order=row["sort_order"] or 0,
         )
-        session.add(item)
-        session.flush()
+        add_record("certificate", item)
         if is_eac_type(certificate_type) and item.category.strip():
             session.execute(tag_insert_statement(item.category, session.bind.dialect.name))
         ensure_platforms_exist_sync(session, parse_platform_list(item.platform))
@@ -232,7 +241,8 @@ def import_database(source: sqlite3.Connection, session: Session, attachments: P
             print(f"跳过已存在法规: {row['title']}")
             continue
         file_path, file_name = upload(row["file_path"], row["file_name"])
-        session.add(
+        add_record(
+            "regulation",
             Regulation(
                 title=row["title"],
                 region=row["region"],

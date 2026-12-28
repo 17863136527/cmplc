@@ -131,4 +131,29 @@ describe("EmarkNumberLinkInput", () => {
     expect(input.value).toBe("qian");
     expect(screen.getByTestId("selected-ids").textContent).toBe("");
   });
+
+  it("filters browsable subordinate certificates immediately by platform without typing and toggles selection", async () => {
+    const user = userEvent.setup();
+    const certs = [
+      makeCert({ id: 21, name: "洋马发动机证书", number: "e13-2016-1628-01", platform: "发动机", manufacturer: "洋马" }),
+      makeCert({ id: 22, name: "前照灯证书", number: "E4-112R-01", platform: "灯具平台", manufacturer: "雷沃" }),
+    ];
+
+    render(<Harness certs={certs} />);
+    const platformSelect = screen.getByLabelText("限定识别平台");
+    await user.selectOptions(platformSelect, "发动机");
+
+    const browseList = screen.getByRole("group", { name: "可选下属证书列表" });
+    expect(browseList.textContent).toContain("洋马发动机证书");
+    expect(browseList.textContent).not.toContain("前照灯证书");
+
+    const checkbox = screen.getByRole("checkbox", { name: /洋马发动机证书/ }) as HTMLInputElement;
+    expect(checkbox.checked).toBe(false);
+    await user.click(checkbox);
+    expect(screen.getByTestId("selected-ids").textContent).toBe("21");
+    expect(checkbox.checked).toBe(true);
+
+    await user.click(checkbox);
+    expect(screen.getByTestId("selected-ids").textContent).toBe("");
+  });
 });

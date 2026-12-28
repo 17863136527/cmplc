@@ -6,7 +6,10 @@ import { createCertificateForm, toCertificatePayload } from "../domain/certifica
 import { CertificateBundleExport } from "./CertificateBundleExport";
 
 const certificate = { ...toCertificatePayload({ ...createCertificateForm(), name: "Whole", number: "W", type_id: "1" }, null, "objects/whole.pdf"), id: 1 };
-const components = [{ ...certificate, id: 2, name: "Lamp", number: "C1" }, { ...certificate, id: 3, name: "Glass", number: "C2", file_path: null }];
+const components = [
+  { ...certificate, id: 2, name: "Lamp", number: "C1" },
+  { ...certificate, id: 3, name: "Glass", number: "C2", file_path: null, attachments: [] },
+];
 afterEach(cleanup);
 
 describe("assembly export selection", () => {

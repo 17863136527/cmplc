@@ -2,6 +2,8 @@ import type React from "react";
 import { Icons } from "../icons";
 import { REGULATION_REGIONS } from "../constants";
 import { useDraggableDialog } from "../hooks/useDraggableDialog";
+import { AttachmentUploadPanel } from "./AttachmentUploadPanel";
+import { hasBlockingAttachments, type AttachmentDraftItem } from "../utils/attachments";
 
 export type RegulationFormState = {
   title: string;
@@ -11,6 +13,7 @@ export type RegulationFormState = {
   file_path: string | null;
   file_name: string | null;
   temp_src_path: string | null;
+  attachments: AttachmentDraftItem[];
 };
 
 type RegulationFormModalProps = {
@@ -18,14 +21,13 @@ type RegulationFormModalProps = {
   isEditing: boolean;
   form: RegulationFormState;
   categories: string[];
-  isDragging: boolean;
   onSubmit: (event: React.FormEvent) => void;
   onClose: () => void;
   onFormChange: React.Dispatch<React.SetStateAction<RegulationFormState>>;
-  onSelectFile: () => void;
-  onDragOver: (event: React.DragEvent) => void;
-  onDragLeave: () => void;
-  onDrop: (event: React.DragEvent) => void;
+  onAddFiles: (files: File[]) => void;
+  onRetryFile: (uid: string) => void;
+  onRemoveFile: (uid: string) => void;
+  onPreviewFile?: (filePath: string, fileName: string) => void;
 };
 
 export function RegulationFormModal({
@@ -33,16 +35,16 @@ export function RegulationFormModal({
   isEditing,
   form,
   categories,
-  isDragging,
   onSubmit,
   onClose,
   onFormChange,
-  onSelectFile,
-  onDragOver,
-  onDragLeave,
-  onDrop,
+  onAddFiles,
+  onRetryFile,
+  onRemoveFile,
+  onPreviewFile,
 }: RegulationFormModalProps) {
   const { dialogProps, handleProps } = useDraggableDialog();
+  const hasBlocking = hasBlockingAttachments(form.attachments ?? []);
   return (
     <div className="modal-overlay">
       <div {...dialogProps} className="modal-content draggable-dialog" role="dialog" aria-modal="true" aria-label={isEditing ? "修改法规记录" : "收录新法规"}>
@@ -105,46 +107,21 @@ export function RegulationFormModal({
               />
             </div>
 
-            <div className="form-group">
-              <label>法规文件原文附件 (Tauri 物理拷贝本地存储)</label>
-              <div
-                className={`file-upload-box ${form.file_name ? "has-file" : ""} ${isDragging ? "dragging" : ""}`}
-                onClick={onSelectFile}
-                onDragOver={onDragOver}
-                onDragLeave={onDragLeave}
-                onDrop={onDrop}
-              >
-                <div className="upload-icon"><Icons.File /></div>
-                <div className="upload-text">
-                  {form.file_name ? (
-                    <span>已选文件: {form.file_name} (也可拖放新文件至此)</span>
-                  ) : (
-                    <span>点击或拖放法规 PDF、Word原件到此处进行物理拷贝</span>
-                  )}
-                </div>
-              </div>
-              {form.file_name && (
-                <span
-                  className="file-clear"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onFormChange((prev) => ({
-                      ...prev,
-                      temp_src_path: null,
-                      file_name: null,
-                      file_path: null,
-                    }));
-                  }}
-                >
-                  清除附件
-                </span>
-              )}
-            </div>
+            <AttachmentUploadPanel
+              label="法规原文附件"
+              hint="点击或拖放添加文件（支持一次选择多个 PDF、Word、图片等附件）"
+              items={form.attachments ?? []}
+              disabled={saving}
+              onAddFiles={onAddFiles}
+              onRetryFile={onRetryFile}
+              onRemoveFile={onRemoveFile}
+              onPreviewFile={onPreviewFile}
+            />
           </div>
           </fieldset>
           <div className="modal-footer">
             <button type="button" className="btn btn-secondary" onClick={onClose} disabled={saving}>取消</button>
-            <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? "正在保存…" : "保存法规"}</button>
+            <button type="submit" className="btn btn-primary" disabled={saving || hasBlocking}>{saving ? "正在保存…" : "保存法规"}</button>
           </div>
         </form>
       </div>

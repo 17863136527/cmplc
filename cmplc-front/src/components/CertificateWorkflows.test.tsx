@@ -201,5 +201,26 @@ describe("confirmation and error feedback", () => {
     await user.selectOptions(screen.getByDisplayValue("整机COC文件"), "2");
     const restoredCategory = screen.getByLabelText(/整理分类/) as HTMLSelectElement;
     expect(restoredCategory.value).toBe("整车认证");
+    expect(screen.getByLabelText("关联下属证书")).toBeTruthy();
+    expect(screen.getByLabelText("输入零部件证书编号")).toBeTruthy();
+  });
+
+  it("allows tire ply rating to be blank while keeping tire code required on new emark tire certificates", async () => {
+    const user = userEvent.setup();
+    render(
+      <CertificateFormHarness
+        initialForm={{
+          ...createCertificateForm(),
+          type_id: "1",
+          category: "零部件证书",
+        }}
+      />,
+    );
+
+    await user.selectOptions(screen.getByDisplayValue("-- 选择零部件类型 --"), "轮胎");
+    const tireCodeInput = screen.getByPlaceholderText("例如: 6.00-12") as HTMLInputElement;
+    const tirePlyInput = screen.getByPlaceholderText("例如: 8PR（可留空）") as HTMLInputElement;
+    expect(tireCodeInput.required).toBe(true);
+    expect(tirePlyInput.required).toBe(false);
   });
 });

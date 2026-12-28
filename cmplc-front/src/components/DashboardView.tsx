@@ -1,6 +1,7 @@
 import { Icons } from "../icons";
 import type { AnnualReviewStatus } from "../domain/annualReview";
 import type { Certificate, Regulation } from "../types";
+import { normalizeRecordAttachments } from "../utils/attachments";
 
 type CertificateStatusInfo = {
   status: string;
@@ -212,7 +213,7 @@ export function DashboardView({
                     </span>
                   </div>
                   <div>
-                    {regulation.file_path ? (
+                    {normalizeRecordAttachments(regulation).length > 0 ? (
                       <span className="status-badge success">有附件</span>
                     ) : (
                       <span className="status-badge warning">无附件</span>

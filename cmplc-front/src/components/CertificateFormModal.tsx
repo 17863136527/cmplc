@@ -9,6 +9,8 @@ import { useDraggableDialog } from "../hooks/useDraggableDialog";
 import { Icons } from "../icons";
 import { CertificateRelationPicker } from "./CertificateRelationPicker";
 import { EmarkNumberLinkInput } from "./EmarkNumberLinkInput";
+import { AttachmentUploadPanel } from "./AttachmentUploadPanel";
+import { hasBlockingAttachments } from "../utils/attachments";
 import { normalizeDateYear, normalizePastedDate } from "../utils/date";
 import { canonicalPlatformName, mergePlatformOptions, parsePlatformList, serializePlatformList } from "../utils/platforms";
 
@@ -28,15 +30,19 @@ type CertificateFormModalProps = {
   wholeOptions: Certificate[];
   allCertificates?: Certificate[];
   pairableTireOptions: Certificate[];
-  isDragging: boolean;
+  isDragging?: boolean;
   onSubmit: (event: FormEvent) => void;
   onClose: () => void;
   onFormChange: Dispatch<SetStateAction<CertificateFormState>>;
   onTypeChange: (typeId: string) => void;
-  onSelectFile: () => void;
-  onDragOver: (event: DragEvent) => void;
-  onDragLeave: () => void;
-  onDrop: (event: DragEvent) => void;
+  onSelectFile?: () => void;
+  onDragOver?: (event: DragEvent) => void;
+  onDragLeave?: () => void;
+  onDrop?: (event: DragEvent) => void;
+  onAddFiles?: (files: File[]) => void;
+  onRetryFile?: (uid: string) => void;
+  onRemoveFile?: (uid: string) => void;
+  onPreviewFile?: (filePath: string, fileName: string) => void;
 };
 
 export function CertificateFormModal({
@@ -53,15 +59,14 @@ export function CertificateFormModal({
   wholeOptions,
   allCertificates,
   pairableTireOptions,
-  isDragging,
   onSubmit,
   onClose,
   onFormChange,
   onTypeChange,
-  onSelectFile,
-  onDragOver,
-  onDragLeave,
-  onDrop,
+  onAddFiles,
+  onRetryFile,
+  onRemoveFile,
+  onPreviewFile,
 }: CertificateFormModalProps) {
   const { dialogProps, handleProps } = useDraggableDialog();
   const [isPlatformPickerOpen, setIsPlatformPickerOpen] = useState(false);
@@ -394,8 +399,8 @@ export function CertificateFormModal({
                       <input type="text" className="form-control" placeholder="例如: 6.00-12" value={form.tire_code} onChange={(event) => updateForm({ tire_code: event.target.value })} required={requireMandatory} />
                     </div>
                     <div className="form-group">
-                      <label>层级 {requireMandatory && <span style={{ color: "var(--color-danger)" }}>*</span>}</label>
-                      <input type="text" className="form-control" placeholder="例如: 8PR" value={form.tire_ply_rating} onChange={(event) => updateForm({ tire_ply_rating: event.target.value })} required={requireMandatory} />
+                      <label>层级</label>
+                      <input type="text" className="form-control" placeholder="例如: 8PR（可留空）" value={form.tire_ply_rating} onChange={(event) => updateForm({ tire_ply_rating: event.target.value })} />
                     </div>
                     <div className="form-group">
                       <label>配对轮胎</label>
@@ -409,12 +414,15 @@ export function CertificateFormModal({
               </div>
             )}
 
-            {isEmarkWhole ? (
+            {isWhole ? (
               <EmarkNumberLinkInput
+                title={isEmarkWhole ? "关联零部件证书" : "关联下属证书"}
                 allCertificates={allCertificatesForMatching}
                 editingCertificateId={editingCertificate?.id}
                 selectedIds={form.related_component_ids}
                 pendingPlaceholders={form.pending_placeholders}
+                platformItems={platformItems}
+                platforms={platforms}
                 componentPlatforms={platformItems.filter((item) => item.platform_type === "零部件").map((item) => item.name)}
                 onApplyBatch={(nextSelectedIds, nextPending) => updateForm({
                   related_component_ids: nextSelectedIds,
@@ -446,14 +454,12 @@ export function CertificateFormModal({
               />
             ) : (
               <CertificateRelationPicker
-                key={isWhole ? "children" : "parents"}
-                label={isWhole ? "关联下属证书" : "归属整机 / 整车证书"}
-                options={(isWhole ? subordinateOptions : wholeOptions).filter((item) => item.id !== editingCertificate?.id)}
-                selectedIds={isWhole ? form.related_component_ids : form.parent_whole_ids}
+                key="parents"
+                label="归属整机 / 整车证书"
+                options={wholeOptions.filter((item) => item.id !== editingCertificate?.id)}
+                selectedIds={form.parent_whole_ids}
                 platforms={platforms}
-                onChange={(ids) => onFormChange((current) => isWholeCertificate(current, selectedType)
-                  ? { ...current, related_component_ids: ids }
-                  : { ...current, parent_whole_ids: ids })}
+                onChange={(ids) => onFormChange((current) => ({ ...current, parent_whole_ids: ids }))}
               />
             )}
 
@@ -562,23 +568,29 @@ export function CertificateFormModal({
               <textarea className="form-control" rows={2} placeholder="证书相关的产品型号、COP年审要求等备注信息..." value={form.notes} onChange={(event) => updateForm({ notes: event.target.value })} />
             </div>
 
-            <div className="form-group">
-              <label>证书扫描件原文 (Tauri 物理拷贝本地存储)</label>
-              <div className={`file-upload-box ${form.file_name ? "has-file" : ""} ${isDragging ? "dragging" : ""}`} onClick={onSelectFile} onDragOver={onDragOver} onDragLeave={onDragLeave} onDrop={onDrop}>
-                <div className="upload-icon"><Icons.File /></div>
-                <div className="upload-text">
-                  {form.file_name ? <span>已选文件: {form.file_name} (也可拖放新文件至此)</span> : <span>点击或拖放证书 PDF、图片文件到此处进行物理拷贝</span>}
-                </div>
-              </div>
-              {form.file_name && (
-                <button type="button" className="file-clear" onClick={() => updateForm({ temp_src_path: null, file_name: null, file_path: null })}>清除附件</button>
-              )}
-            </div>
+            <AttachmentUploadPanel
+              label="证书扫描件附件"
+              hint="点击或拖放添加文件（支持一次选择多个 PDF、图片等附件）"
+              items={form.attachments ?? []}
+              disabled={saving}
+              onAddFiles={(files) => onAddFiles?.(files)}
+              onRetryFile={(uid) => onRetryFile?.(uid)}
+              onRemoveFile={(uid) => {
+                if (onRemoveFile) onRemoveFile(uid);
+                else {
+                  onFormChange((current) => ({
+                    ...current,
+                    attachments: (current.attachments ?? []).filter((item) => item.uid !== uid),
+                  }));
+                }
+              }}
+              onPreviewFile={onPreviewFile}
+            />
           </div>
           </fieldset>
           <div className="modal-footer">
             <button type="button" className="btn btn-secondary" onClick={onClose} disabled={saving}>取消</button>
-            <button type="submit" className="btn btn-primary" disabled={saving}>
+            <button type="submit" className="btn btn-primary" disabled={saving || hasBlockingAttachments(form.attachments ?? [])}>
               {saving ? "正在保存…" : isCompletingPlaceholder ? "保存并转为正式证书" : "保存证书"}
             </button>
           </div>

@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.database import get_db
 from core.security import get_current_user, is_editor, require_editor
-from models.entities import AnnualReviewRecord, Certificate, CertificateType, Regulation
+from models.entities import AnnualReviewRecord, Certificate, CertificateType, RecordAttachment, Regulation
 from services.exports import certificate_bundle, ledger_csv, relation_csv
 from services.packages import build_selection_package, import_selection_package
 from services.records import (
@@ -46,7 +46,7 @@ from services.records import (
 )
 from services.audit import list_operation_logs, log_operation, operation_log_dict
 from services.storage import storage
-from services.attachments import register_attachment, require_attachment
+from services.attachments import load_attachments, parse_attachments, register_attachment, require_attachment
 from services.package_limits import PackageLimitError
 from core.config import settings
 from services.classification import list_eac_categories
@@ -229,9 +229,19 @@ async def conflicts(session: AsyncSession = Depends(get_db), _: dict = Depends(g
     return await number_conflicts(session)
 
 
+async def _has_new_files(session: AsyncSession, kind: str, item, payload: dict) -> bool:
+    files = parse_attachments(payload, legacy=kind != "annual_review")
+    if not files:
+        return False
+    previous = (await load_attachments(session, kind, [item]))[item.id]
+    return [row.file_path for row in previous] != [path for path, _ in files]
+
+
 @router.get("/certificates")
 async def get_certificates(session: AsyncSession = Depends(get_db), _: dict = Depends(get_current_user)):
-    return [certificate_dict(item) for item in await list_certificates(session)]
+    items = await list_certificates(session)
+    files = await load_attachments(session, "certificate", items)
+    return [certificate_dict(item, files[item.id]) for item in items]
 
 
 @router.put("/certificates/order")
@@ -253,12 +263,12 @@ async def add_certificate(payload: dict, session: AsyncSession = Depends(get_db)
 async def update_certificate(certificate_id: int, payload: dict, session: AsyncSession = Depends(get_db), user: dict = Depends(require_editor)):
     try:
         item = await get_certificate(session, certificate_id)
-        previous_file = item.file_path
+        files_changed = await _has_new_files(session, "certificate", item, payload)
         was_placeholder = bool(item.is_placeholder)
         await save_certificate(session, payload, item)
         if was_placeholder and not item.is_placeholder:
             await log_operation(session, user, "upload", "certificate", item.id, item.name, "补全占位证书")
-        elif item.file_path and item.file_path != previous_file:
+        elif files_changed:
             await log_operation(session, user, "upload", "certificate", item.id, item.name, "更新附件")
     except (RecordError, ValueError, IntegrityError, DataError) as error:
         _fail(error)
@@ -339,7 +349,9 @@ async def get_pairings(session: AsyncSession = Depends(get_db), _: dict = Depend
 
 @router.get("/regulations")
 async def get_regulations(session: AsyncSession = Depends(get_db), _: dict = Depends(get_current_user)):
-    return [regulation_dict(item) for item in await list_regulations(session)]
+    items = await list_regulations(session)
+    files = await load_attachments(session, "regulation", items)
+    return [regulation_dict(item, files[item.id]) for item in items]
 
 
 @router.put("/regulations/order")
@@ -362,10 +374,10 @@ async def update_regulation(regulation_id: int, payload: dict, session: AsyncSes
     item = await session.get(Regulation, regulation_id)
     if item is None:
         raise HTTPException(status_code=404, detail="法规不存在。")
-    previous_file = item.file_path
     try:
+        files_changed = await _has_new_files(session, "regulation", item, payload)
         await save_regulation(session, payload, item)
-        if item.file_path and item.file_path != previous_file:
+        if files_changed:
             await log_operation(session, user, "upload", "regulation", item.id, item.title, "更新附件")
     except (RecordError, ValueError, DataError) as error:
         _fail(error)
@@ -399,26 +411,35 @@ async def batch_remove_regulations(body: BatchDeleteInput, session: AsyncSession
 
 @router.get("/annual-reviews")
 async def get_reviews(session: AsyncSession = Depends(get_db), _: dict = Depends(get_current_user)):
-    return [review_dict(item) for item in await list_reviews(session)]
+    items = await list_reviews(session)
+    files = await load_attachments(session, "annual_review", items)
+    return [review_dict(item, files[item.id]) for item in items]
 
 
 @router.post("/annual-reviews")
-async def add_review(payload: dict, session: AsyncSession = Depends(get_db), _: dict = Depends(require_editor)):
+async def add_review(payload: dict, session: AsyncSession = Depends(get_db), user: dict = Depends(require_editor)):
     try:
         item = await save_review(session, payload)
-    except (RecordError, IntegrityError, DataError) as error:
+        if payload.get("attachments"):
+            cert = await session.get(Certificate, item.certificate_id)
+            await log_operation(session, user, "upload", "annual_review", item.id, cert.name, "年审附件")
+    except (RecordError, ValueError, IntegrityError, DataError) as error:
         _fail(error)
     return item.id
 
 
 @router.put("/annual-reviews/{review_id}")
-async def update_review(review_id: int, payload: dict, session: AsyncSession = Depends(get_db), _: dict = Depends(require_editor)):
+async def update_review(review_id: int, payload: dict, session: AsyncSession = Depends(get_db), user: dict = Depends(require_editor)):
     item = await session.get(AnnualReviewRecord, review_id)
     if item is None:
         raise HTTPException(status_code=404, detail="年审记录不存在。")
     try:
+        files_changed = await _has_new_files(session, "annual_review", item, payload)
         await save_review(session, payload, item)
-    except (RecordError, IntegrityError, DataError) as error:
+        if files_changed:
+            cert = await session.get(Certificate, item.certificate_id)
+            await log_operation(session, user, "upload", "annual_review", item.id, cert.name, "更新附件")
+    except (RecordError, ValueError, IntegrityError, DataError) as error:
         _fail(error)
 
 
@@ -426,7 +447,7 @@ async def update_review(review_id: int, payload: dict, session: AsyncSession = D
 async def remove_review(review_id: int, session: AsyncSession = Depends(get_db), _: dict = Depends(require_editor)):
     try:
         await delete_review(session, review_id)
-    except RecordError as error:
+    except (RecordError, ValueError) as error:
         _fail(error)
 
 
@@ -440,33 +461,52 @@ async def upload_attachment(file: UploadFile = File(...), session: AsyncSession 
     return {"file_path": key, "file_name": file.filename}
 
 
+_RECORD_MODELS = {"certificate": Certificate, "regulation": Regulation, "annual_review": AnnualReviewRecord}
+
+
+async def _target_name(session: AsyncSession, item, fallback: str) -> str:
+    if isinstance(item, AnnualReviewRecord):
+        item = await session.get(Certificate, item.certificate_id)
+    if isinstance(item, Regulation):
+        return item.title
+    return item.name if item else fallback
+
+
+async def _first_reference(session: AsyncSession, path: str) -> RecordAttachment | None:
+    return await session.scalar(
+        select(RecordAttachment).where(RecordAttachment.file_path == path).order_by(RecordAttachment.id).limit(1)
+    )
+
+
 @router.get("/attachments/record")
 async def download_record_attachment(
     kind: str,
     record_id: int,
+    attachment_id: int | None = None,
+    file_path: str | None = None,
     session: AsyncSession = Depends(get_db),
     user: dict = Depends(get_current_user),
 ):
-    if kind == "certificate":
-        item = await get_certificate(session, record_id)
-    elif kind == "regulation":
-        item = await session.get(Regulation, record_id)
-        if item is None:
-            raise HTTPException(status_code=404, detail="法规不存在。")
-    else:
+    if kind not in _RECORD_MODELS:
         raise HTTPException(status_code=400, detail="未知附件类型。")
-    if not item.file_path:
+    item = await session.get(_RECORD_MODELS[kind], record_id)
+    if item is None:
+        raise HTTPException(status_code=404, detail="附件所属记录不存在。")
+    files = (await load_attachments(session, kind, [item]))[record_id]
+    file = next((row for row in files if (attachment_id is None or row.id == attachment_id)
+                 and (file_path is None or row.file_path == file_path)), None)
+    if file is None:
         raise HTTPException(status_code=404, detail="没有附件。")
     try:
-        await require_attachment(session, item.file_path)
-        data = storage.get(item.file_path)
+        await require_attachment(session, file.file_path)
+        data = storage.get(file.file_path)
     except ValueError as error:
         _fail(error)
     except FileNotFoundError as error:
         raise HTTPException(status_code=404, detail="附件不存在。") from error
-    target_name = item.name if kind == "certificate" else item.title
-    await log_operation(session, user, "download", kind, record_id, target_name, item.file_name)
-    return _download(item.file_name or "attachment", data, "application/octet-stream")
+    target_name = await _target_name(session, item, file.file_name)
+    await log_operation(session, user, "download", kind, record_id, target_name, file.file_name)
+    return _download(file.file_name, data, "application/octet-stream")
 
 
 @router.get("/attachments/content")
@@ -483,6 +523,9 @@ async def download_attachment(
         _fail(error)
     except FileNotFoundError as error:
         raise HTTPException(status_code=404, detail="附件不存在。") from error
+    if not file_name:
+        reference = await _first_reference(session, file_path)
+        file_name = reference.file_name if reference else None
     name = file_name or file_path.rsplit("/", 1)[-1]
     await log_operation(session, user, "download", "attachment", None, name)
     return _download(name, data, "application/octet-stream")
@@ -501,17 +544,23 @@ async def preview_attachment(
         _fail(error)
     except FileNotFoundError as error:
         raise HTTPException(status_code=404, detail="附件不存在。") from error
-    certificate = await session.scalar(select(Certificate).where(Certificate.file_path == file_path))
-    regulation = None if certificate is not None else await session.scalar(select(Regulation).where(Regulation.file_path == file_path))
-    item = certificate if certificate is not None else regulation
-    name = (item.file_name if item is not None else None) or file_path.rsplit("/", 1)[-1]
+    reference = await _first_reference(session, file_path)
+    if reference and reference.entity_type in _RECORD_MODELS:
+        kind = reference.entity_type
+        item = await session.get(_RECORD_MODELS[kind], reference.entity_id)
+        name = reference.file_name
+    else:
+        kind = "certificate"
+        item = await session.scalar(select(Certificate).where(Certificate.file_path == file_path))
+        if item is None:
+            kind = "regulation"
+            item = await session.scalar(select(Regulation).where(Regulation.file_path == file_path))
+        name = (item.file_name if item else None) or file_path.rsplit("/", 1)[-1]
     media_type = mimetypes.guess_type(name)[0] or ""
     if media_type != "application/pdf" and not media_type.startswith("image/"):
         raise HTTPException(status_code=415, detail="该格式不支持在线预览，请下载查看。")
-    if certificate is not None:
-        await log_operation(session, user, "preview", "certificate", certificate.id, certificate.name, name)
-    elif regulation is not None:
-        await log_operation(session, user, "preview", "regulation", regulation.id, regulation.title, name)
+    if item is not None:
+        await log_operation(session, user, "preview", kind, item.id, await _target_name(session, item, name), name)
     else:
         await log_operation(session, user, "preview", "attachment", None, name)
     headers = {

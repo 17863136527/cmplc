@@ -9,15 +9,21 @@ import {
 } from "../domain/emarkNumberMatch";
 import { resolveComponentNumberBatch, type NumberBatchResolution, type PendingPlaceholderItem } from "../domain/placeholderLinks";
 import { Icons } from "../icons";
-import type { Certificate } from "../types";
-import { certificateHasPlatform } from "../utils/platforms";
+import type { Certificate, PlatformItem, PlatformType } from "../types";
+import { certificateHasPlatform, parsePlatformList } from "../utils/platforms";
+import { searchTextMatches } from "../utils/search";
+
+const PLATFORM_GROUP_ORDER: readonly PlatformType[] = ["零部件", "拖拉机", "收获机"];
 
 type EmarkNumberLinkInputProps = {
+  title?: string;
   allCertificates: Certificate[];
   editingCertificateId?: number | null;
   selectedIds: number[];
   pendingPlaceholders: PendingPlaceholderItem[];
   componentPlatforms?: readonly string[];
+  platformItems?: readonly PlatformItem[];
+  platforms?: readonly string[];
   onApplyBatch: (nextSelectedIds: number[], nextPending: PendingPlaceholderItem[]) => void;
   onUnlinkSelected: (certificateId: number) => void;
   onClearSelected?: () => void;
@@ -28,11 +34,14 @@ type EmarkNumberLinkInputProps = {
 };
 
 export function EmarkNumberLinkInput({
+  title = "关联零部件证书",
   allCertificates,
   editingCertificateId,
   selectedIds,
   pendingPlaceholders,
   componentPlatforms = [],
+  platformItems = [],
+  platforms = [],
   onApplyBatch,
   onUnlinkSelected,
   onClearSelected,
@@ -53,10 +62,68 @@ export function EmarkNumberLinkInput({
   const trimmedDraft = draftNumbers.trim();
   const isBatchMode = useMemo(() => isMultiEntryOrTableInput(draftNumbers), [draftNumbers]);
 
-  // 选中零部件平台后，实时候选与批量识别仅在该平台下的证书中匹配
+  const subordinatePool = useMemo(
+    () => allCertificates.filter((cert) => cert.id !== editingCertificateId && !isWholeCertificate(cert)),
+    [allCertificates, editingCertificateId],
+  );
+
+  // 汇总可用平台（按 零部件 -> 拖拉机 -> 收获机 -> 未分类 分组，并补齐候选证书上已有的平台）
+  const platformGroups = useMemo(() => {
+    const typeByName = new Map<string, PlatformType>();
+    for (const item of platformItems) {
+      typeByName.set(item.name.toLowerCase(), item.platform_type);
+    }
+    for (const name of componentPlatforms) {
+      if (!typeByName.has(name.toLowerCase())) typeByName.set(name.toLowerCase(), "零部件");
+    }
+    const allNames: string[] = [];
+    const seen = new Set<string>();
+    const pushUnique = (raw: string) => {
+      const trimmed = raw.trim();
+      if (!trimmed) return;
+      const key = trimmed.toLowerCase();
+      if (seen.has(key)) return;
+      seen.add(key);
+      allNames.push(trimmed);
+    };
+    for (const item of platformItems) pushUnique(item.name);
+    for (const name of componentPlatforms) pushUnique(name);
+    for (const name of platforms) pushUnique(name);
+    for (const cert of subordinatePool) {
+      for (const name of parsePlatformList(cert.platform)) pushUnique(name);
+    }
+    if (allNames.length === 0) return [] as Array<{ label: string; items: string[] }>;
+
+    const buckets = new Map<string, string[]>();
+    for (const group of PLATFORM_GROUP_ORDER) buckets.set(group, []);
+    buckets.set("未分类", []);
+    for (const name of allNames) {
+      const group = typeByName.get(name.toLowerCase()) ?? "未分类";
+      buckets.get(group)!.push(name);
+    }
+    return [...PLATFORM_GROUP_ORDER, "未分类"]
+      .map((label) => ({ label, items: buckets.get(label) ?? [] }))
+      .filter((group) => group.items.length > 0);
+  }, [componentPlatforms, platformItems, platforms, subordinatePool]);
+
+  // 选中平台后，浏览列表、实时候选与批量识别仅在该平台下的证书中匹配
   const matchingPool = useMemo(
     () => (matchPlatform ? allCertificates.filter((cert) => certificateHasPlatform(cert.platform, matchPlatform)) : allCertificates),
     [allCertificates, matchPlatform],
+  );
+
+  const browsableOptions = useMemo(
+    () => subordinatePool.filter((cert) => {
+      if (matchPlatform && !certificateHasPlatform(cert.platform, matchPlatform)) return false;
+      if (!trimmedDraft || isBatchMode) return true;
+      return (
+        searchTextMatches(cert.name, trimmedDraft)
+        || searchTextMatches(cert.number, trimmedDraft)
+        || Boolean(cert.component_type && searchTextMatches(cert.component_type, trimmedDraft))
+        || Boolean(cert.manufacturer && searchTextMatches(cert.manufacturer, trimmedDraft))
+      );
+    }),
+    [isBatchMode, matchPlatform, subordinatePool, trimmedDraft],
   );
 
   const extractedPreview = useMemo(
@@ -151,6 +218,15 @@ export function EmarkNumberLinkInput({
     inputRef.current?.focus();
   };
 
+  const handleToggleBrowseOption = (certificate: Certificate) => {
+    if (typeof certificate.id !== "number") return;
+    if (selectedIds.includes(certificate.id)) {
+      onUnlinkSelected(certificate.id);
+      return;
+    }
+    onApplyBatch([...selectedIds, certificate.id], pendingPlaceholders);
+  };
+
   const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.nativeEvent.isComposing || event.keyCode === 229) return;
     if (showDropdown && suggestions.length > 0) {
@@ -201,13 +277,13 @@ export function EmarkNumberLinkInput({
   };
 
   return (
-    <div className="emark-quick-link-card" ref={containerRef} aria-label="关联零部件证书">
+    <div className="emark-quick-link-card" ref={containerRef} aria-label={title}>
       <div className="emark-quick-link-header">
         <div className="emark-quick-link-title-row">
           <span className="emark-quick-link-icon"><Icons.Plus /></span>
           <div>
-            <h4>关联零部件证书</h4>
-            <p>输入编号或名称实时匹配（支持大E/小e版本号模糊识别），或直接粘贴整机零部件列表批量关联与自动占位。</p>
+            <h4>{title}</h4>
+            <p>可按平台筛选直接勾选下属证书，也可输入编号/名称实时匹配，或粘贴整机清单批量关联与自动占位。</p>
           </div>
         </div>
         <div className="emark-header-counters">
@@ -238,19 +314,27 @@ export function EmarkNumberLinkInput({
           />
         </div>
         <div className="emark-quick-input-actions">
-          <span className="emark-quick-shortcut">回车确认 · ↑↓选候选</span>
-          {componentPlatforms.length > 0 && (
+          <span className="emark-quick-shortcut">回车确认 · ↑↓选候选 · 下方可按平台勾选</span>
+          {platformGroups.length > 0 && (
             <select
               className="form-control select-control emark-platform-filter"
               aria-label="限定识别平台"
-              title="限定识别匹配范围：只匹配所选零部件平台下的证书"
+              title="按平台筛选下方可选证书，并限定识别匹配范围"
               value={matchPlatform}
               onChange={(event) => setMatchPlatform(event.target.value)}
             >
-              <option value="">全部零部件平台</option>
-              {componentPlatforms.map((name) => (
-                <option key={name} value={name}>{name}</option>
-              ))}
+              <option value="">全部平台</option>
+              {platformGroups.length === 1 && platformGroups[0].label === "未分类"
+                ? platformGroups[0].items.map((name) => (
+                  <option key={name} value={name}>{name}</option>
+                ))
+                : platformGroups.map((group) => (
+                  <optgroup key={group.label} label={group.label}>
+                    {group.items.map((name) => (
+                      <option key={name} value={name}>{name}</option>
+                    ))}
+                  </optgroup>
+                ))}
             </select>
           )}
           <button
@@ -393,10 +477,61 @@ export function EmarkNumberLinkInput({
         </div>
       )}
 
+      {subordinatePool.length > 0 && (
+        <div className="emark-browse-section">
+          <div className="placeholder-queue-header">
+            <span>
+              {matchPlatform
+                ? `平台「${matchPlatform}」下可选证书（${browsableOptions.length}）`
+                : `按平台筛选 / 直接勾选下属证书（${browsableOptions.length}）`}
+            </span>
+            {matchPlatform && (
+              <button
+                type="button"
+                className="placeholder-queue-clear"
+                onClick={() => setMatchPlatform("")}
+              >
+                查看全部平台
+              </button>
+            )}
+          </div>
+          {browsableOptions.length > 0 ? (
+            <div className="emark-browse-list" role="group" aria-label="可选下属证书列表">
+              {browsableOptions.map((cert) => {
+                const isChecked = typeof cert.id === "number" && selectedIds.includes(cert.id);
+                return (
+                  <label key={cert.id} className={`emark-browse-row ${isChecked ? "is-selected" : ""}`}>
+                    <input
+                      type="checkbox"
+                      checked={isChecked}
+                      onChange={() => handleToggleBrowseOption(cert)}
+                    />
+                    <span className="emark-browse-main">
+                      <span className="emark-browse-title">
+                        <span>{cert.name}</span>
+                        {cert.is_placeholder && <span className="placeholder-mini-tag">待补充</span>}
+                      </span>
+                      <span className="emark-browse-meta">{componentMetaText(cert)}</span>
+                    </span>
+                    <code className="emark-browse-number" title={cert.number}>{cert.number}</code>
+                  </label>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="emark-browse-empty">
+              {matchPlatform
+                ? `平台「${matchPlatform}」下暂无可关联的下属证书`
+                : "当前筛选条件下暂无可关联的下属证书"}
+            </div>
+          )}
+        </div>
+      )}
+
       {selectedCertificates.length > 0 ? (
         <div className="emark-linked-section">
           <div className="placeholder-queue-header">
-            <span>已关联零部件证书（{selectedCertificates.length}）</span>
+            <span>已{title}（{selectedCertificates.length}）</span>
             {onClearSelected && selectedCertificates.length > 1 && (
               <button type="button" className="placeholder-queue-clear" onClick={onClearSelected}>
                 清空已关联
@@ -438,7 +573,7 @@ export function EmarkNumberLinkInput({
       {pendingPlaceholders.length > 0 && (
         <div className="placeholder-queue">
           <div className="placeholder-queue-header">
-            <span>保存整机时将自动创建以下「欧盟emark / 零部件」占位证书（{pendingPlaceholders.length}）</span>
+            <span>保存整机时将自动创建以下「零部件」占位证书（{pendingPlaceholders.length}）</span>
             <button type="button" className="placeholder-queue-clear" onClick={onClearPlaceholders}>
               清空待占位
             </button>

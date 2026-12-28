@@ -2,9 +2,10 @@ import { useAuth } from "../auth";
 import { isEacCertificateType, isEmarkTireCertificateRecord, isWholeCertificate } from "../domain/certificates";
 import type { AnnualReviewStatus } from "../domain/annualReview";
 import { Icons } from "../icons";
-import type { AnnualReviewRecord, Certificate, CertificateBundleExportMode } from "../types";
+import type { AnnualReviewRecord, Certificate, CertificateBundleExportMode, RecordAttachment } from "../types";
 import { CertificateBundleExport } from "./CertificateBundleExport";
 import { useDraggableDialog } from "../hooks/useDraggableDialog";
+import { normalizeRecordAttachments } from "../utils/attachments";
 
 type CertificateStatusInfo = {
   status: string;
@@ -33,8 +34,9 @@ type CertificateDetailModalProps = {
   onExportRelations: (certificate: Certificate) => void;
   onExportBundle: (certificate: Certificate, mode: CertificateBundleExportMode) => void;
   exportingBundle?: boolean;
-  onSaveAttachment: () => void;
-  onOpenFile: (filePath: string | null) => void;
+  onSaveAttachment: (attachment?: RecordAttachment) => void;
+  onSaveAnnualReviewAttachment?: (recordId: number, attachment: RecordAttachment) => void;
+  onOpenFile: (filePath: string | null, fileName?: string | null) => void;
   onSelectCertificate: (certificate: Certificate) => void;
   onAddAnnualReview: (certificate: Certificate, status: AnnualReviewStatus) => void;
   onEditAnnualReview: (certificate: Certificate, record: AnnualReviewRecord) => void;
@@ -55,6 +57,7 @@ export function CertificateDetailModal({
   onExportBundle,
   exportingBundle = false,
   onSaveAttachment,
+  onSaveAnnualReviewAttachment,
   onOpenFile,
   onSelectCertificate,
   onAddAnnualReview,
@@ -68,6 +71,7 @@ export function CertificateDetailModal({
   const linkedPlaceholderCount = linkedComponents.filter((item) => Boolean(item.is_placeholder)).length;
   const parentWholes = getParentWholeCertificates(certificate.id);
   const pairedTire = getPairedTireCertificate(certificate.id);
+  const attachments = normalizeRecordAttachments(certificate);
   const detailFields: CertificateDetailField[] = [
     { label: "业务类型", value: certificate.business_type || "" },
     { label: "证书编号", value: certificate.number, mono: true },
@@ -186,25 +190,60 @@ export function CertificateDetailModal({
               ) : (
                 <div className="table-wrapper">
                   <table className="custom-table">
-                    <thead><tr><th>应审日期</th><th>完成日期</th><th>备注</th><th>操作</th></tr></thead>
+                    <thead><tr><th>应审日期</th><th>完成日期</th><th>备注</th><th>附件</th><th>操作</th></tr></thead>
                     <tbody>
-                      {annualReviewRecords.map((record) => (
-                        <tr key={record.id}>
-                          <td className="col-nowrap is-mono">{record.scheduled_due_date}</td>
-                          <td className="col-nowrap is-mono">{record.completed_date}</td>
-                          <td>{record.notes || "-"}</td>
-                          <td className="col-nowrap table-actions-cell">
-                            <div className="table-actions">
-                              {canEdit && (
-                                <>
-                                  <button className="icon-btn" title="编辑年审记录" aria-label="编辑年审记录" onClick={() => onEditAnnualReview(certificate, record)}><Icons.Edit /></button>
-                                  <button className="icon-btn icon-btn-danger" title="删除年审记录" aria-label="删除年审记录" onClick={() => onDeleteAnnualReview(certificate, record)}><Icons.Trash /></button>
-                                </>
+                      {annualReviewRecords.map((record) => {
+                        const reviewAttachments = normalizeRecordAttachments(record);
+                        return (
+                          <tr key={record.id}>
+                            <td className="col-nowrap is-mono">{record.scheduled_due_date}</td>
+                            <td className="col-nowrap is-mono">{record.completed_date}</td>
+                            <td>{record.notes || "-"}</td>
+                            <td>
+                              {reviewAttachments.length === 0 ? (
+                                <span style={{ color: "var(--text-muted)" }}>-</span>
+                              ) : (
+                                <div className="review-attachments-cell">
+                                  {reviewAttachments.map((att, idx) => (
+                                    <div key={att.id ?? `${att.file_path}-${idx}`} className="review-attachment-item">
+                                      <button
+                                        type="button"
+                                        className="review-attachment-link"
+                                        title={`预览 ${att.file_name}`}
+                                        onClick={() => onOpenFile(att.file_path, att.file_name)}
+                                      >
+                                        <Icons.File />
+                                        <span>{att.file_name}</span>
+                                      </button>
+                                      {onSaveAnnualReviewAttachment && typeof record.id === "number" && (
+                                        <button
+                                          type="button"
+                                          className="review-attachment-dl"
+                                          title={`下载 ${att.file_name}`}
+                                          aria-label={`下载年审附件 ${att.file_name}`}
+                                          onClick={() => onSaveAnnualReviewAttachment(record.id!, att)}
+                                        >
+                                          <Icons.Export />
+                                        </button>
+                                      )}
+                                    </div>
+                                  ))}
+                                </div>
                               )}
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
+                            </td>
+                            <td className="col-nowrap table-actions-cell">
+                              <div className="table-actions">
+                                {canEdit && (
+                                  <>
+                                    <button className="icon-btn" title="编辑年审记录" aria-label="编辑年审记录" onClick={() => onEditAnnualReview(certificate, record)}><Icons.Edit /></button>
+                                    <button className="icon-btn icon-btn-danger" title="删除年审记录" aria-label="删除年审记录" onClick={() => onDeleteAnnualReview(certificate, record)}><Icons.Trash /></button>
+                                  </>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
@@ -277,14 +316,25 @@ export function CertificateDetailModal({
             </div>
           </div>
 
-          {certificate.file_path && (
+          {attachments.length > 0 && (
             <div style={{ borderTop: "1px solid var(--border-color)", paddingTop: "16px" }}>
-              <h4 style={{ fontSize: "13px", color: "var(--text-secondary)", marginBottom: "8px" }}>证书扫描件附件</h4>
-              <div className="attachment-link" style={{ fontSize: "14px" }} onClick={() => onOpenFile(certificate.file_path)}>
-                <Icons.File />
-                <span>打开附件：{certificate.file_name}</span>
+              <h4 style={{ fontSize: "13px", color: "var(--text-secondary)", marginBottom: "8px" }}>
+                证书扫描件附件（{attachments.length}）
+              </h4>
+              <div className="detail-attachment-list">
+                {attachments.map((att, index) => (
+                  <div key={att.id ?? `${att.file_path}-${index}`} className="detail-attachment-row">
+                    <div className="attachment-link" style={{ fontSize: "14px" }} onClick={() => onOpenFile(att.file_path, att.file_name)}>
+                      <Icons.File />
+                      <span title={att.file_name}>{att.file_name}</span>
+                    </div>
+                    <div className="detail-attachment-btns">
+                      <button type="button" className="btn btn-secondary btn-sm" onClick={() => onOpenFile(att.file_path, att.file_name)}>预览</button>
+                      <button type="button" className="btn btn-secondary btn-sm" onClick={() => onSaveAttachment(att)}><Icons.Export /> 另存为</button>
+                    </div>
+                  </div>
+                ))}
               </div>
-              <button className="btn btn-secondary btn-sm attachment-save" onClick={onSaveAttachment}><Icons.Export /> 另存为</button>
             </div>
           )}
         </div>

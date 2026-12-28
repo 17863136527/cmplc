@@ -19,11 +19,12 @@ from services.records import (
     get_certificate,
     regulation_dict,
     review_dict,
+    sync_attachments,
     type_dict,
     validate_link_categories,
 )
 from services.audit import log_operation
-from services.attachments import register_attachment, require_attachment
+from services.attachments import load_attachments, parse_attachments, register_attachment, require_attachment
 from services.package_limits import PackageReader
 from services.pairings import import_pairings, lock_pairings, validate_pairings
 from services.storage import storage
@@ -82,52 +83,43 @@ async def build_selection_package(session: AsyncSession, certificate_ids: list[i
     buffer = io.BytesIO()
     missing = []
     attachments = []
-    exported_keys = set()
-    path_to_flat: dict[str, str] = {}
+    cert_files = await load_attachments(session, "certificate", certificates)
+    reg_files = await load_attachments(session, "regulation", regulations)
+    review_files = await load_attachments(session, "annual_review", reviews)
+    cert_data = [certificate_dict(item, cert_files[item.id]) for item in certificates]
+    reg_data = [regulation_dict(item, reg_files[item.id]) for item in regulations]
+    review_data = [review_dict(item, review_files[item.id]) for item in reviews]
+    path_to_flat: dict[str, str | None] = {}
     with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-        for record in [*certificates, *regulations]:
-            key = record.file_path
-            if not key or key in exported_keys:
-                if key and key in path_to_flat:
-                    continue
-                continue
-            exported_keys.add(key)
-            try:
-                await require_attachment(session, key)
-                data = storage.get(key)
-            except FileNotFoundError:
-                missing.append(record.file_name or key)
-                continue
-            flat = _flat_name(record.file_name, key)
-            entry = _safe_entry(flat)
-            archive.writestr(entry, data)
-            path_to_flat[key] = flat
-            attachments.append({"file_path": flat, "file_name": record.file_name, "entry_path": entry})
-
-        def public_certificate(item: Certificate) -> dict:
-            payload = certificate_dict(item)
+        for payload in [*cert_data, *reg_data, *review_data]:
             payload.pop("type_name", None)
-            if item.file_path in path_to_flat:
-                payload["file_path"] = path_to_flat[item.file_path]
-            elif item.file_path:
-                payload["file_path"] = None
-                payload["file_name"] = None
-            return payload
-
-        def public_regulation(item: Regulation) -> dict:
-            payload = regulation_dict(item)
-            if item.file_path in path_to_flat:
-                payload["file_path"] = path_to_flat[item.file_path]
-            elif item.file_path:
-                payload["file_path"] = None
-                payload["file_name"] = None
-            return payload
+            exported = []
+            for file in payload["attachments"]:
+                key, name = file["file_path"], file["file_name"]
+                if key not in path_to_flat:
+                    await require_attachment(session, key)
+                    try:
+                        data = storage.get(key)
+                    except FileNotFoundError:
+                        missing.append(name)
+                        path_to_flat[key] = None
+                    else:
+                        flat = _flat_name(name, key)
+                        entry = _safe_entry(flat)
+                        archive.writestr(entry, data)
+                        path_to_flat[key] = flat
+                        attachments.append({"file_path": flat, "file_name": name, "entry_path": entry})
+                if path_to_flat[key]:
+                    exported.append({"file_path": path_to_flat[key], "file_name": name})
+            payload["attachments"] = exported
+            if "file_path" in payload:
+                payload.update(exported[0] if exported else {"file_path": None, "file_name": None})
 
         manifest = {
             "format_version": 1,
             "created_at": datetime.now().astimezone().isoformat(),
             "certificate_types": [type_dict(item) for item in types],
-            "certificates": [public_certificate(item) for item in certificates],
+            "certificates": cert_data,
             "eac_category_tags": sorted({
                 item.category.strip() for item in certificates
                 if is_eac_type(item.certificate_type) and item.category.strip()
@@ -135,7 +127,7 @@ async def build_selection_package(session: AsyncSession, certificate_ids: list[i
             "platforms": list(dict.fromkeys(
                 name for item in certificates for name in parse_platform_list(item.platform)
             )),
-            "regulations": [public_regulation(item) for item in regulations],
+            "regulations": reg_data,
             "attachments": attachments,
             "certificate_links": [
                 {"whole_certificate_id": item.whole_certificate_id, "component_certificate_id": item.component_certificate_id}
@@ -145,7 +137,7 @@ async def build_selection_package(session: AsyncSession, certificate_ids: list[i
                 {"tire_certificate_id": item.tire_certificate_id, "paired_tire_certificate_id": item.paired_tire_certificate_id}
                 for item in pairings
             ],
-            "annual_review_records": [review_dict(item) for item in reviews],
+            "annual_review_records": review_data,
         }
         archive.writestr("manifest.json", json.dumps(manifest, ensure_ascii=False, indent=2))
     report = {
@@ -237,26 +229,28 @@ async def import_selection_package(session: AsyncSession, raw: bytes, *, operato
                     type_map[int(package_type["id"])] = existing.id
                     target_types[existing.id] = existing
 
-            imported_files: dict[str, tuple[str, str | None]] = {}
+            imported_files: dict[str, str | None] = {}
 
-            async def take_attachment(package_path: str | None, file_name: str | None):
-                if not package_path:
-                    return None
-                if package_path in imported_files:
-                    return imported_files[package_path]
-                attachment = attachment_index.get(package_path)
-                if attachment is None:
-                    report["missing_attachments"].append(file_name or package_path)
-                    imported_files[package_path] = None  # type: ignore[assignment]
-                    return None
-                data = reader.read(attachment["entry_path"])
-                key = storage.put(file_name or package_path, data)
-                uploaded_keys.append(key)
-                await register_attachment(session, key)
-                stored = (key, file_name or attachment.get("file_name"))
-                imported_files[package_path] = stored
-                report["attachments_imported"] += 1
-                return stored
+            async def import_files(payload: dict) -> list[tuple[str, str]]:
+                files = []
+                for path, name in parse_attachments(payload) or []:
+                    attachment = attachment_index.get(path)
+                    if attachment and "attachments" not in payload and not payload.get("file_name"):
+                        name = attachment.get("file_name") or name
+                    if path not in imported_files:
+                        if attachment is None:
+                            report["missing_attachments"].append(name)
+                            imported_files[path] = None
+                            continue
+                        data = reader.read(attachment["entry_path"])
+                        key = storage.put(name, data)
+                        uploaded_keys.append(key)
+                        await register_attachment(session, key)
+                        imported_files[path] = key
+                        report["attachments_imported"] += 1
+                    if imported_files[path]:
+                        files.append((imported_files[path], name))
+                return files
 
             certificate_map: dict[int, int] = {}
             for payload in manifest.get("certificates") or []:
@@ -273,22 +267,19 @@ async def import_selection_package(session: AsyncSession, raw: bytes, *, operato
                         package_type_id = payload.get("type_id")
                         if package_type_id not in type_map:
                             raise ValueError(f"无法解析证书类型：{payload.get('name')}")
-                        imported = await take_attachment(payload.get("file_path"), payload.get("file_name"))
+                        imported = await import_files(payload)
                         body = dict(payload)
                         body["type_id"] = type_map[package_type_id]
                         certificate_type = target_types[body["type_id"]]
                         body = classification_payload(body, certificate_type, creating=False, existing=existing, legacy=True)
                         body["is_placeholder"] = False
                         body["sort_order"] = existing.sort_order
-                        if imported:
-                            body["file_path"], body["file_name"] = imported
-                        else:
-                            body["file_path"] = existing.file_path
-                            body["file_name"] = existing.file_name
                         previous_whole = is_whole_certificate(existing)
                         apply_certificate(existing, body)
                         existing.certificate_type = certificate_type
                         await session.flush()
+                        if imported:
+                            await sync_attachments(session, "certificate", existing, imported)
                         if previous_whole != is_whole_certificate(existing):
                             invalid_direction = (
                                 CertificateLink.component_certificate_id
@@ -310,7 +301,7 @@ async def import_selection_package(session: AsyncSession, raw: bytes, *, operato
                 package_type_id = payload.get("type_id")
                 if package_type_id not in type_map:
                     raise ValueError(f"无法解析证书类型：{payload.get('name')}")
-                imported = await take_attachment(payload.get("file_path"), payload.get("file_name"))
+                imported = await import_files(payload)
                 item = Certificate(type_id=type_map[package_type_id], category=payload.get("category") or "", name="", number="")
                 body = dict(payload)
                 body["type_id"] = type_map[package_type_id]
@@ -318,15 +309,11 @@ async def import_selection_package(session: AsyncSession, raw: bytes, *, operato
                 body = classification_payload(body, certificate_type, creating=True, legacy=True)
                 body["is_placeholder"] = incoming_is_placeholder
                 body["sort_order"] = None
-                if imported:
-                    body["file_path"], body["file_name"] = imported
-                else:
-                    body["file_path"] = None
-                    body["file_name"] = None
                 apply_certificate(item, body)
                 item.certificate_type = certificate_type
                 session.add(item)
                 await session.flush()
+                await sync_attachments(session, "certificate", item, imported, creating=True)
                 await remember_eac_category(session, item, certificate_type)
                 await ensure_platforms_exist(session, parse_platform_list(item.platform))
                 apply_creator(item, operator)
@@ -364,14 +351,15 @@ async def import_selection_package(session: AsyncSession, raw: bytes, *, operato
                 if exists is not None:
                     report["annual_review_records_skipped"] += 1
                     continue
-                session.add(
-                    AnnualReviewRecord(
-                        certificate_id=local_id,
-                        scheduled_due_date=record["scheduled_due_date"],
-                        completed_date=record["completed_date"],
-                        notes=record.get("notes"),
-                    )
+                review = AnnualReviewRecord(
+                    certificate_id=local_id,
+                    scheduled_due_date=record["scheduled_due_date"],
+                    completed_date=record["completed_date"],
+                    notes=record.get("notes"),
                 )
+                session.add(review)
+                await session.flush()
+                await sync_attachments(session, "annual_review", review, await import_files(record), creating=True)
                 report["annual_review_records_imported"] += 1
 
             mapped_pairs = [(certificate_map[left], certificate_map[right]) for left, right in package_pairs if left in certificate_map and right in certificate_map]
@@ -389,18 +377,17 @@ async def import_selection_package(session: AsyncSession, raw: bytes, *, operato
                     report["regulations_skipped"] += 1
                     report["skipped_items"].append(f"法规已存在：{payload.get('title')}")
                     continue
-                imported = await take_attachment(payload.get("file_path"), payload.get("file_name"))
+                imported = await import_files(payload)
                 item = Regulation(
                     title=(payload.get("title") or "").strip(),
                     region=payload.get("region") or "",
                     category=payload.get("category") or "",
                     description=payload.get("description"),
-                    file_path=imported[0] if imported else None,
-                    file_name=imported[1] if imported else None,
                 )
                 apply_creator(item, operator)
                 session.add(item)
                 await session.flush()
+                await sync_attachments(session, "regulation", item, imported, creating=True)
                 await log_operation(session, operator, "upload", "regulation", item.id, item.title, "分享包导入")
                 report["regulations_imported"] += 1
             await session.flush()

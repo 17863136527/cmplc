@@ -11,7 +11,7 @@ from services.csv_utils import csv_row, csv_bytes, sanitize_stem
 from services.classification import is_whole_certificate
 from services.csv_utils import expiry_status
 from services.storage import storage
-from services.attachments import require_attachment
+from services.attachments import load_attachments, require_attachment
 
 
 def _join(items: list[str]) -> str:
@@ -139,11 +139,12 @@ async def ledger_csv(session: AsyncSession, certificate_ids: list[int]) -> tuple
     return filename, csv_bytes(lines)
 
 
-def _bundle_file_name(certificate: Certificate) -> str:
-    original = sanitize_stem(certificate.file_name or "附件")
+def _bundle_file_name(certificate: Certificate, file_name: str, position: int | None) -> str:
+    original = sanitize_stem(file_name or "附件")
     stem = original.rsplit(".", 1)[0]
     suffix = f".{original.rsplit('.', 1)[1]}" if "." in original else ""
-    return f"{certificate.id}_{sanitize_stem(stem)}{suffix.lower()}"
+    prefix = str(certificate.id) if position is None else f"{certificate.id}_{position}"
+    return f"{prefix}_{sanitize_stem(stem)}{suffix.lower()}"
 
 
 async def certificate_bundle(session: AsyncSession, certificate_id: int, *, include_files: bool = True) -> tuple[str, bytes, dict]:
@@ -160,6 +161,7 @@ async def certificate_bundle(session: AsyncSession, certificate_id: int, *, incl
         for link in await session.scalars(select(CertificateLink).where(CertificateLink.whole_certificate_id == certificate_id))
     }
     records = [whole, *[item for item in certificates if item.id in child_ids]]
+    files = await load_attachments(session, "certificate", records)
     buffer = io.BytesIO()
     missing = []
     exported = 0
@@ -189,7 +191,7 @@ async def certificate_bundle(session: AsyncSession, certificate_id: int, *, incl
             certificate.tire_ply_rating or "",
             certificate.issue_date or "",
             certificate.expiry_date or "",
-            certificate.file_name or "",
+            "; ".join(row.file_name for row in files[certificate.id]),
             entry_path,
             status,
             whole.name,
@@ -198,20 +200,22 @@ async def certificate_bundle(session: AsyncSession, certificate_id: int, *, incl
         ]))
 
     timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
+    missing_files = [item.number for item in records if not files[item.id]]
     report = {
         "package_path": "",
         "export_mode": "files" if include_files else "list",
         "certificates_exported": len(records),
-        "certificates_without_attachments": sum(not item.file_path for item in records),
+        "certificates_without_attachments": len(missing_files),
+        "missing_files": missing_files,
         "attachments_exported": 0,
         "missing_attachments": missing,
     }
     if not include_files:
         for index, certificate in enumerate(records):
-            if certificate.is_placeholder and not certificate.file_path:
+            if certificate.is_placeholder and not files[certificate.id]:
                 status = "待补充"
             else:
-                status = "已登记（未核验文件）" if certificate.file_path else "未上传"
+                status = "已登记（未核验文件）" if files[certificate.id] else "未上传"
             append_row(index, certificate, "", status)
         filename = f"{sanitize_stem(whole.name)}_整套证书清单_{timestamp}.csv"
         report["package_path"] = filename
@@ -220,21 +224,24 @@ async def certificate_bundle(session: AsyncSession, certificate_id: int, *, incl
     with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
         for index, certificate in enumerate(records):
             folder = "整机证书" if index == 0 else "关联证书"
-            entry_path = ""
+            paths = []
+            rows = files[certificate.id]
             status = "待补充" if certificate.is_placeholder else "无附件"
-            if certificate.file_path:
+            for position, row in enumerate(rows, 1):
                 try:
-                    await require_attachment(session, certificate.file_path)
-                    data = storage.get(certificate.file_path)
+                    await require_attachment(session, row.file_path)
+                    data = storage.get(row.file_path)
                 except FileNotFoundError:
-                    status = "附件缺失"
-                    missing.append(certificate.file_name or certificate.number)
+                    missing.append(row.file_name)
                 else:
-                    entry_path = f"{folder}/{_bundle_file_name(certificate)}"
+                    name = _bundle_file_name(certificate, row.file_name, position if len(rows) > 1 else None)
+                    entry_path = f"{folder}/{name}"
                     archive.writestr(entry_path, data)
+                    paths.append(entry_path)
                     exported += 1
-                    status = "已包含"
-            append_row(index, certificate, entry_path, status)
+            if rows:
+                status = "已包含" if len(paths) == len(rows) else ("部分附件缺失" if paths else "附件缺失")
+            append_row(index, certificate, "; ".join(paths), status)
         archive.writestr("证书清单.csv", csv_bytes(lines))
     filename = f"{sanitize_stem(whole.name)}_整套证书_{timestamp}.zip"
     report["package_path"] = filename

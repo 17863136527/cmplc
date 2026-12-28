@@ -25,6 +25,12 @@ export type BusinessType = "收获机" | "拖拉机";
 export type CertificateRole = "whole" | "component";
 export type AnnualReviewStatusKind = "disabled" | "normal" | "due_soon" | "overdue" | "missing_date";
 
+export interface RecordAttachment {
+  id?: number;
+  file_path: string;
+  file_name: string;
+}
+
 export interface Certificate {
   id?: number;
   name: string;
@@ -43,6 +49,7 @@ export interface Certificate {
   annual_review_reminder_days: number | null;
   file_path: string | null;
   file_name: string | null;
+  attachments?: RecordAttachment[];
   notes: string | null;
   platform?: string | null;
   manufacturer?: string | null;
@@ -66,6 +73,7 @@ export interface AnnualReviewRecord {
   scheduled_due_date: string;
   completed_date: string;
   notes: string | null;
+  attachments?: RecordAttachment[];
   created_at?: string | null;
 }
 
@@ -76,6 +84,7 @@ export interface Regulation {
   category: string;
   file_path: string | null;
   file_name: string | null;
+  attachments?: RecordAttachment[];
   description: string | null;
   sort_order?: number | null;
   created_at?: string;
@@ -147,7 +156,7 @@ export interface ExportPackageReport {
   missing_attachments: string[];
 }
 
-export type AttachmentRecordKind = "certificate" | "regulation";
+export type AttachmentRecordKind = "certificate" | "regulation" | "annual_review";
 
 export type CertificateBundleExportMode = "files" | "list";
 

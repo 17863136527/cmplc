@@ -56,7 +56,8 @@ describe("business type and EAC classification", () => {
     await user.type(category, "  自定义功能  ");
     await user.tab();
     expect(category.value).toBe("自定义功能");
-    expect(screen.getByLabelText("关联下属证书搜索")).toBeTruthy();
+    expect(screen.getByLabelText("关联下属证书")).toBeTruthy();
+    expect(screen.getByLabelText("输入零部件证书编号")).toBeTruthy();
     await user.clear(category);
     await user.type(category, "整车认证");
     await user.selectOptions(screen.getByLabelText(/证书层级/), "component");

@@ -7,6 +7,7 @@ import type { RegulationFormState } from "../components/RegulationFormModal";
 import type { CertificateTypeFormState } from "../components/CertificateTypeModal";
 import type { ConfirmDialogState } from "../components/ConfirmDialog";
 import type { ToastKind } from "../components/ToastViewport";
+import { formatApiError, hasBlockingAttachments, toAttachmentDrafts, toSavedAttachments } from "../utils/attachments";
 
 type Notify = (kind: ToastKind, title: string, detail?: string, duration?: number) => void;
 type RecordWorkflowOptions = {
@@ -31,6 +32,7 @@ const emptyRegulationForm = (): RegulationFormState => ({
   file_path: null,
   file_name: null,
   temp_src_path: null,
+  attachments: [],
 });
 const emptyTypeForm = (): CertificateTypeFormState => ({
   name: "",
@@ -147,8 +149,8 @@ export function useRecordWorkflows({
         notify("warning", "请选择零部件类型");
         return;
       }
-      if (enforceRequiredFields && isEmarkTireCertificate && (!certForm.tire_code.trim() || !certForm.tire_ply_rating.trim())) {
-        notify("warning", "请完善轮胎信息", "轮胎代号和层级均为必填项。");
+      if (enforceRequiredFields && isEmarkTireCertificate && !certForm.tire_code.trim()) {
+        notify("warning", "请完善轮胎信息", "轮胎代号为必填项。");
         return;
       }
       if (enforceRequiredFields && isEmarkRopsComponentCertificate && !certForm.component_detail.trim()) {
@@ -161,6 +163,10 @@ export function useRecordWorkflows({
       }
       if (enforceRequiredFields && isEmarkLampOrCouplingCertificate && !certForm.component_detail.trim()) {
         notify("warning", "请选择零部件细分类型");
+        return;
+      }
+      if (hasBlockingAttachments(certForm.attachments ?? [])) {
+        notify("warning", "请等待附件上传完成", "存在正在上传或上传失败的附件，请处理后再保存。");
         return;
       }
       if (!skipNumberCheck) {
@@ -245,7 +251,7 @@ export function useRecordWorkflows({
       let createdPlaceholderCount = 0;
       if (typeof savedCertificateId === "number") {
         const whole = isWholeCertificate(certForm, selectedCertificateType);
-        const placeholderInputs = whole && isEmarkWholeCertificate
+        const placeholderInputs = whole
           ? certForm.pending_placeholders.map((item) => ({
             number: item.number,
             component_type: item.component_type || null,
@@ -313,7 +319,8 @@ export function useRecordWorkflows({
         notify("warning", "证书已保存，列表刷新失败", String(error));
       }
     } catch (error) {
-      notify("error", recordSaved ? "证书主体已保存，关联尚未完成" : "证书保存失败", recordSaved ? `${String(error)}。已保留记录和附件，再次保存可继续完成。` : String(error));
+      const detail = formatApiError(error);
+      notify("error", recordSaved ? "证书主体已保存，关联尚未完成" : "证书保存失败", recordSaved ? `${detail}。已保留记录和附件，再次保存可继续完成。` : detail);
     } finally {
       if (loadingStarted) setLoading(false);
       certificateSaveLock.current = false;
@@ -355,6 +362,10 @@ export function useRecordWorkflows({
       notify("warning", "请填写法规标题");
       return;
     }
+    if (hasBlockingAttachments(regForm.attachments ?? [])) {
+      notify("warning", "请等待附件上传完成", "存在正在上传或上传失败的附件，请处理后再保存。");
+      return;
+    }
     regulationSaveLock.current = true;
     setSavingRegulation(true);
     setLoading(true);
@@ -364,13 +375,19 @@ export function useRecordWorkflows({
         finalFilePath = await api.copyFileToAttachments(regForm.temp_src_path);
         setRegForm((current) => ({ ...current, file_path: finalFilePath, temp_src_path: null }));
       }
+      const savedAttachments = toSavedAttachments(regForm.attachments ?? []);
+      const effectiveAttachments = savedAttachments.length > 0
+        ? savedAttachments
+        : (finalFilePath ? [{ file_path: finalFilePath, file_name: regForm.file_name || finalFilePath.slice(finalFilePath.lastIndexOf("/") + 1) }] : []);
+      const primary = effectiveAttachments[0] ?? null;
       const regulation: Regulation = {
         id: editingReg?.id,
         title: regForm.title,
         region: regForm.region,
         category: regForm.category,
-        file_path: finalFilePath,
-        file_name: regForm.file_name,
+        file_path: primary?.file_path ?? null,
+        file_name: primary?.file_name ?? null,
+        attachments: effectiveAttachments,
         description: regForm.description || null,
         sort_order: editingReg?.sort_order ?? null,
       };
@@ -382,10 +399,10 @@ export function useRecordWorkflows({
       try {
         await fetchData();
       } catch (error) {
-        notify("warning", "法规已保存，列表刷新失败", String(error));
+        notify("warning", "法规已保存，列表刷新失败", formatApiError(error));
       }
     } catch (error) {
-      notify("error", "法规保存失败", String(error));
+      notify("error", "法规保存失败", formatApiError(error));
     } finally {
       setLoading(false);
       regulationSaveLock.current = false;
@@ -487,7 +504,16 @@ export function useRecordWorkflows({
     handleSaveRegulation,
     handleEditRegulation: (regulation: Regulation) => {
       setEditingReg(regulation);
-      setRegForm({ title: regulation.title, region: regulation.region, category: regulation.category, description: regulation.description || "", file_path: regulation.file_path, file_name: regulation.file_name, temp_src_path: null });
+      setRegForm({
+        title: regulation.title,
+        region: regulation.region,
+        category: regulation.category,
+        description: regulation.description || "",
+        file_path: regulation.file_path,
+        file_name: regulation.file_name,
+        temp_src_path: null,
+        attachments: toAttachmentDrafts(regulation),
+      });
       setShowAddReg(true);
     },
     handleDeleteRegulation: (id?: number) => {
