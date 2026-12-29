@@ -25,3 +25,8 @@
 - 二轮调整（同日）：平台分类、录入人筛选由下拉改文本框模糊查询（searchTextMatches）；录入人同时匹配 created_by_name 与 created_by_username。用户中心虽有 integration_search（keyword 模糊 username/name），但证书行自带两字段，前端模糊即可，不引入额外请求与用户服务依赖。
 - 二轮布局：关联零部件证书输入框独占整行；「限定识别平台」下拉 + 「识别并加入」按钮移至下一行，下拉在前按钮在后、整行右对齐（快捷键提示留左）。CertificatesView.test 的 combobox 计数与末位断言已同步（平台改 textbox 后末位 combobox 为整理分类筛选）。
 - 2026-12-11 批量删除收尾：破坏性操作的**常驻入口**按钮用 plain 浅红（.btn-danger-plain，--color-danger-bg/-border token），实心红 .btn-danger-solid 只留给进入删除模式后的上下文确认动作与确认弹窗；用户嫌常驻实心红突兀（12-11 裁决）。
+
+## 2026-12-28 PR #2（多附件）审核裁决
+
+- 系统实际使用人数 <10，不为"旧页面/旧客户端按单附件写回导致其余附件被删"这类极端并发场景加防御（用户 2026-12-28 裁决）；该语义由 tests/test_multi_attachments.py::test_legacy_write_replaces_all_and_clears 固化，将来接外部系统或人数变多再回头看。
+- 多附件的遗留问题（台账/关系导出只出主附件名、操作日志 annual_review 缺中文标签、附件顺序无 UI、上传无大小上限、孤儿附件、COC/EAC 占位与轮胎层级可选待拍板等）统一记在 docs/遗留问题清单_2026-12-28.md，下次改相关模块一并处理，不单独开 PR。
