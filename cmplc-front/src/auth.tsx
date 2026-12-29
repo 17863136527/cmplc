@@ -18,6 +18,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [showLogin, setShowLogin] = useState(false);
   const [session, setSession] = useState(0);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [denialMessage, setDenialMessage] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -40,6 +41,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       })
       .catch((error: unknown) => {
         if (cancelled) return;
+        if (error instanceof ApiError && error.status === 403) {
+          setDenialMessage(error.message || "当前账号没有本系统访问权限");
+          return;
+        }
         if (error instanceof ApiError && error.status === 401) {
           if (isDevLoginEnabled()) {
             setShowLogin(true);
@@ -54,6 +59,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => { cancelled = true; };
   }, [session]);
 
+  if (denialMessage !== null) {
+    return (
+      <div role="alert" style={{ padding: 24 }}>
+        <p><strong>没有访问权限</strong></p>
+        <p>{denialMessage}</p>
+      </div>
+    );
+  }
   if (errorMessage !== null) {
     return (
       <div role="alert" style={{ padding: 24 }}>

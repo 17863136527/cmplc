@@ -13,27 +13,39 @@ logger = logging.getLogger(__name__)
 
 AUTH_COOKIE_NAME = "toolchain_rdp_token"
 ADMIN_ROLE = "cmplc-admin"
+READER_ROLE = "cmplc-user"
 security = HTTPBearer(auto_error=False)
 
 
-def is_editor(user: dict[str, Any]) -> bool:
-    roles = user.get("roles") or []
-    for item in roles:
+def _role_keys(user: dict[str, Any]) -> set[str]:
+    keys: set[str] = set()
+    for item in user.get("roles") or []:
         key = item.get("key") if isinstance(item, dict) else item
-        if str(key or "").strip().lower() == ADMIN_ROLE:
-            return True
-    return False
+        key = str(key or "").strip().lower()
+        if key:
+            keys.add(key)
+    return keys
+
+
+def is_editor(user: dict[str, Any]) -> bool:
+    return ADMIN_ROLE in _role_keys(user)
+
+
+def is_member(user: dict[str, Any]) -> bool:
+    keys = _role_keys(user)
+    return ADMIN_ROLE in keys or READER_ROLE in keys
 
 
 def _dev_mock_user() -> dict[str, Any]:
-    role = "cmplc-admin" if settings.DEV_BYPASS_ROLE.strip().lower() != "reader" else "cmplc-reader"
+    is_admin = settings.DEV_BYPASS_ROLE.strip().lower() != "reader"
+    role = ADMIN_ROLE if is_admin else READER_ROLE
     return {
         "user_id": "dev-user-001",
         "id": "dev-user-001",
-        "username": "dev_admin" if role == "cmplc-admin" else "dev_reader",
-        "name": "开发管理员" if role == "cmplc-admin" else "开发只读用户",
+        "username": "dev_admin" if is_admin else "dev_reader",
+        "name": "开发管理员" if is_admin else "开发只读用户",
         "department": "本地开发",
-        "roles": [{"key": role, "name": "农机认证法规系统管理员" if role == "cmplc-admin" else "只读用户"}],
+        "roles": [{"key": role, "name": "农机认证法规系统管理员" if is_admin else "农机认证法规系统只读用户"}],
     }
 
 
@@ -110,7 +122,7 @@ async def get_current_user(
     roles = detail.get("roles")
     if not isinstance(roles, list):
         raise HTTPException(status_code=503, detail="门户 integration_detail 未返回 roles")
-    return {
+    user = {
         "user_id": str(user_id),
         "id": detail.get("id"),
         "username": detail.get("username"),
@@ -118,9 +130,12 @@ async def get_current_user(
         "department": detail.get("department") or "",
         "roles": roles,
     }
+    if not is_member(user):
+        raise HTTPException(status_code=403, detail=f"当前账号没有本系统访问权限，请找管理员分配 {READER_ROLE}（只读）或 {ADMIN_ROLE}（可编辑）角色")
+    return user
 
 
 async def require_editor(user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
     if not is_editor(user):
-        raise HTTPException(status_code=403, detail="当前账号只有查看权限")
+        raise HTTPException(status_code=403, detail=f"当前账号只有查看权限（{READER_ROLE}），修改数据需要 {ADMIN_ROLE} 角色")
     return user
